@@ -19,3 +19,8 @@ data/db/backups/
 # Temporary files
 .adk/
 .DS_Store
+
+# Local handoff reports
+data/handoff/inbox/*.json
+data/handoff/processed/*.json
+data/handoff/rejected/*.json

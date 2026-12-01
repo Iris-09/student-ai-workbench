@@ -3,6 +3,7 @@ from typing import Any, Optional
 
 from src.config import APP_TZ, now_iso
 from src.db.connection import DatabaseError
+from src.handoff import handoff_service
 from src.services import task_service, workspace_service
 from src.services.workspace_service import (
     ConfirmationRequiredError,
@@ -272,5 +273,94 @@ def get_overdue_tasks_tool(workspace_id: Optional[str] = None) -> dict[str, Any]
     try:
         tasks = task_service.get_overdue_tasks(workspace_id=workspace_id)
         return {"status": "ok", "count": len(tasks), "data": tasks}
+    except Exception as exc:
+        return _format_error(exc)
+
+
+# ==============================================================================
+# M2: PROJECT HANDOFF & WEEKLY REPORT TOOLS
+# ==============================================================================
+
+
+def list_handoff_inbox_tool() -> dict[str, Any]:
+    """Liệt kê các file báo cáo tiến độ (.json) đang chờ nhập trong thư mục data/handoff/inbox."""
+    try:
+        files = handoff_service.list_inbox_files()
+        return {"status": "ok", "count": len(files), "files": files}
+    except Exception as exc:
+        return _format_error(exc)
+
+
+def import_project_update_file_tool(filename: str) -> dict[str, Any]:
+    """Nhập một file báo cáo tiến độ (.json) từ thư mục data/handoff/inbox vào SQLite.
+
+    File hợp lệ sẽ cập nhật đúng workspace_id và chuyển sang processed/.
+    File sai định dạng, sai workspace_id hoặc trùng report_id sẽ bị từ chối và chuyển sang rejected/.
+
+    Args:
+        filename: Tên file .json nằm trong thư mục inbox (vd: 'photobooth_update.json').
+    """
+    try:
+        result = handoff_service.import_project_update_file(filename=filename)
+        return {"status": "ok", "data": result}
+    except Exception as exc:
+        return _format_error(exc)
+
+
+def import_project_update_json_tool(json_content: str) -> dict[str, Any]:
+    """Nhập trực tiếp một báo cáo tiến độ dạng chuỗi JSON do người dùng dán vào khung chat.
+
+    Args:
+        json_content: Chuỗi JSON hợp lệ theo chuẩn ProjectUpdateReport schema.
+    """
+    try:
+        result = handoff_service.import_project_update_data(raw_data=json_content)
+        return {"status": "ok", "data": result}
+    except Exception as exc:
+        return _format_error(exc)
+
+
+def get_project_status_tool(workspace_id: str) -> dict[str, Any]:
+    """Xem trạng thái chi tiết của một workspace: tiến độ, milestones, task đang mở và lịch sử Handoff gần nhất.
+
+    Args:
+        workspace_id: Mã workspace hợp lệ trong Project Registry.
+    """
+    try:
+        status = handoff_service.get_project_status(workspace_id=workspace_id)
+        return {"status": "ok", "data": status}
+    except Exception as exc:
+        return _format_error(exc)
+
+
+def export_project_update_template_tool(
+    workspace_id: str,
+    milestone: str = "Milestone hiện tại",
+) -> dict[str, Any]:
+    """Xuất khung báo cáo JSON chuẩn (template) cho một workspace để Coding Agent hoặc Subject Agent điền thông tin.
+
+    Args:
+        workspace_id: Mã workspace hợp lệ trong Project Registry.
+        milestone: Tên milestone dự kiến báo cáo.
+    """
+    try:
+        template = handoff_service.export_project_update_template(
+            workspace_id=workspace_id,
+            milestone=milestone,
+        )
+        return {"status": "ok", "data": template}
+    except Exception as exc:
+        return _format_error(exc)
+
+
+def generate_weekly_report_tool(days: int = 7) -> dict[str, Any]:
+    """Tạo báo cáo tổng hợp tuần cho cả 3 workspace: tiến độ, task vừa xong, deadline sắp tới, quá hạn và các bản Handoff gần nhất.
+
+    Args:
+        days: Số ngày gần nhất cần tổng hợp (mặc định 7).
+    """
+    try:
+        report = handoff_service.generate_weekly_report(days=days)
+        return {"status": "ok", "data": report}
     except Exception as exc:
         return _format_error(exc)

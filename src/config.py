@@ -18,6 +18,12 @@ DB_DIR = DATA_DIR / "db"
 WORKBENCH_DB_PATH = DB_DIR / "workbench.db"
 ADK_SESSION_DB_PATH = DB_DIR / "adk_sessions.db"
 
+# Duong dan he thong Handoff (M2)
+HANDOFF_DIR = DATA_DIR / "handoff"
+HANDOFF_INBOX_DIR = HANDOFF_DIR / "inbox"
+HANDOFF_PROCESSED_DIR = HANDOFF_DIR / "processed"
+HANDOFF_REJECTED_DIR = HANDOFF_DIR / "rejected"
+
 # Cau hinh model & mui gio
 GEMINI_MODEL = os.getenv("GEMINI_MODEL", "gemini-3.5-flash-lite").strip()
 APP_TIMEZONE_NAME = os.getenv("APP_TIMEZONE", "Asia/Ho_Chi_Minh").strip()
@@ -40,6 +46,9 @@ def now_iso() -> str:
 
 
 def ensure_data_dirs() -> None:
-    """Tu dong tao thu muc data/db va backups neu chua ton tai."""
+    """Tu dong tao cac thu muc du lieu can thiet neu chua ton tai."""
     DB_DIR.mkdir(parents=True, exist_ok=True)
     (DB_DIR / "backups").mkdir(parents=True, exist_ok=True)
+    HANDOFF_INBOX_DIR.mkdir(parents=True, exist_ok=True)
+    HANDOFF_PROCESSED_DIR.mkdir(parents=True, exist_ok=True)
+    HANDOFF_REJECTED_DIR.mkdir(parents=True, exist_ok=True)
