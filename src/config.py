@@ -28,6 +28,7 @@ HANDOFF_REJECTED_DIR = HANDOFF_DIR / "rejected"
 WORKSPACES_DIR = PROJECT_ROOT / "workspaces"
 TEMPLATES_DIR = PROJECT_ROOT / "templates"
 SUBJECT_TEMPLATE_DIR = TEMPLATES_DIR / "subject_workspace_template"
+CODING_TEMPLATE_DIR = TEMPLATES_DIR / "coding_workspace_template"
 
 # Cau hinh model & mui gio
 GEMINI_MODEL = os.getenv("GEMINI_MODEL", "gemini-3.5-flash-lite").strip()
