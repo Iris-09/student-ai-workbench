@@ -384,7 +384,7 @@ def list_schedule_blocks_tool(
     start_date: Optional[str] = None,
     end_date: Optional[str] = None,
     workspace_id: Optional[str] = None,
-    include_google: bool = False,
+    include_google: bool = True,
 ) -> dict[str, Any]:
     """Liệt kê các khối lịch học đã lên kế hoạch trong SQLite (có thể gộp thêm sự kiện từ Google Calendar nếu đã kết nối).
 
@@ -409,7 +409,7 @@ def list_schedule_blocks_tool(
 def check_schedule_conflicts_tool(
     start_time: str,
     end_time: str,
-    check_google: bool = False,
+    check_google: bool = True,
 ) -> dict[str, Any]:
     """Kiểm tra xem khoảng thời gian dự kiến có bị trùng với lịch học nào trong hệ thống hay không.
 
@@ -439,7 +439,7 @@ def suggest_study_slots_tool(
     duration_hours: float = 2.0,
     work_start_hour: int = 8,
     work_end_hour: int = 22,
-    check_google: bool = False,
+    check_google: bool = True,
 ) -> dict[str, Any]:
     """Quét lịch trong ngày để đề xuất các khung giờ trống phù hợp cho một buổi học.
 
