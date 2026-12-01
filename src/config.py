@@ -25,6 +25,11 @@ HANDOFF_PROCESSED_DIR = HANDOFF_DIR / "processed"
 HANDOFF_REJECTED_DIR = HANDOFF_DIR / "rejected"
 
 # Duong dan Workspace & Template cho Subject Agent (M3)
+# Duong dan bao mat OAuth Google Calendar (M5)
+SECRETS_DIR = DATA_DIR / "secrets"
+GOOGLE_CREDENTIALS_PATH = SECRETS_DIR / "credentials.json"
+GOOGLE_TOKEN_PATH = SECRETS_DIR / "token.json"
+GOOGLE_CALENDAR_ID = os.getenv("GOOGLE_CALENDAR_ID", "primary").strip()
 WORKSPACES_DIR = PROJECT_ROOT / "workspaces"
 TEMPLATES_DIR = PROJECT_ROOT / "templates"
 SUBJECT_TEMPLATE_DIR = TEMPLATES_DIR / "subject_workspace_template"
@@ -72,3 +77,4 @@ def ensure_data_dirs() -> None:
     HANDOFF_PROCESSED_DIR.mkdir(parents=True, exist_ok=True)
     HANDOFF_REJECTED_DIR.mkdir(parents=True, exist_ok=True)
     WORKSPACES_DIR.mkdir(parents=True, exist_ok=True)
+    SECRETS_DIR.mkdir(parents=True, exist_ok=True)

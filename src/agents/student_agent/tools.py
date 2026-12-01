@@ -1,3 +1,4 @@
+from src.services import calendar_service, task_service, workspace_service
 from datetime import datetime
 from typing import Any, Optional
 
@@ -362,5 +363,164 @@ def generate_weekly_report_tool(days: int = 7) -> dict[str, Any]:
     try:
         report = handoff_service.generate_weekly_report(days=days)
         return {"status": "ok", "data": report}
+    except Exception as exc:
+        return _format_error(exc)
+
+    # ==============================================================================
+# M5: STUDY SCHEDULING & GOOGLE CALENDAR TOOLS
+# ==============================================================================
+
+
+def get_calendar_connection_status_tool() -> dict[str, Any]:
+    """Kiểm tra trạng thái kết nối Google Calendar OAuth2 hiện tại (đã có credentials.json / token.json hay đang chạy chế độ local SQLite)."""
+    try:
+        status = calendar_service.get_calendar_connection_status()
+        return {"status": "ok", "data": status}
+    except Exception as exc:
+        return _format_error(exc)
+
+
+def list_schedule_blocks_tool(
+    start_date: Optional[str] = None,
+    end_date: Optional[str] = None,
+    workspace_id: Optional[str] = None,
+    include_google: bool = False,
+) -> dict[str, Any]:
+    """Liệt kê các khối lịch học đã lên kế hoạch trong SQLite (có thể gộp thêm sự kiện từ Google Calendar nếu đã kết nối).
+
+    Args:
+        start_date: Ngày bắt đầu lọc ('YYYY-MM-DD' hoặc ISO-8601, tùy chọn).
+        end_date: Ngày kết thúc lọc ('YYYY-MM-DD' hoặc ISO-8601, tùy chọn).
+        workspace_id: Lọc theo 1 workspace cụ thể (tùy chọn).
+        include_google: True nếu muốn gộp thêm sự kiện từ Google Calendar (chỉ hoạt động khi đã có credentials.json).
+    """
+    try:
+        blocks = calendar_service.list_schedule_blocks(
+            start_date=start_date,
+            end_date=end_date,
+            workspace_id=workspace_id,
+            include_google=include_google,
+        )
+        return {"status": "ok", "count": len(blocks), "data": blocks}
+    except Exception as exc:
+        return _format_error(exc)
+
+
+def check_schedule_conflicts_tool(
+    start_time: str,
+    end_time: str,
+    check_google: bool = False,
+) -> dict[str, Any]:
+    """Kiểm tra xem khoảng thời gian dự kiến có bị trùng với lịch học nào trong hệ thống hay không.
+
+    Args:
+        start_time: Thời gian bắt đầu dạng 'YYYY-MM-DDTHH:MM' (vd: '2026-12-05T19:00').
+        end_time: Thời gian kết thúc dạng 'YYYY-MM-DDTHH:MM' (vd: '2026-12-05T21:00').
+        check_google: True nếu muốn đối chiếu thêm với Google Calendar.
+    """
+    try:
+        conflicts = calendar_service.check_conflicts(
+            start_time=start_time,
+            end_time=end_time,
+            check_google=check_google,
+        )
+        return {
+            "status": "ok",
+            "has_conflicts": len(conflicts) > 0,
+            "count": len(conflicts),
+            "data": conflicts,
+        }
+    except Exception as exc:
+        return _format_error(exc)
+
+
+def suggest_study_slots_tool(
+    date_str: str,
+    duration_hours: float = 2.0,
+    work_start_hour: int = 8,
+    work_end_hour: int = 22,
+    check_google: bool = False,
+) -> dict[str, Any]:
+    """Quét lịch trong ngày để đề xuất các khung giờ trống phù hợp cho một buổi học.
+
+    Args:
+        date_str: Ngày cần tìm giờ trống theo định dạng 'YYYY-MM-DD'.
+        duration_hours: Thời lượng buổi học tính bằng giờ (mặc định 2.0, tối đa 12.0).
+        work_start_hour: Giờ bắt đầu học trong ngày (mặc định 8).
+        work_end_hour: Giờ kết thúc học trong ngày (mặc định 22).
+        check_google: True nếu muốn tránh cả các sự kiện bận trên Google Calendar.
+    """
+    try:
+        slots = calendar_service.suggest_study_slots(
+            date_str=date_str,
+            duration_hours=duration_hours,
+            work_start_hour=work_start_hour,
+            work_end_hour=work_end_hour,
+            check_google=check_google,
+        )
+        return {"status": "ok", "count": len(slots), "data": slots}
+    except Exception as exc:
+        return _format_error(exc)
+
+
+def create_schedule_block_tool(
+    workspace_id: str,
+    title: str,
+    start_time: str,
+    end_time: str,
+    task_id: Optional[int] = None,
+    notes: Optional[str] = None,
+    sync_to_google: bool = False,
+    confirmed_by_user: bool = False,
+) -> dict[str, Any]:
+    """Tạo một khối lịch học trong SQLite và (tùy chọn) đồng bộ lên Google Calendar.
+
+    BẮT BUỘC đặt confirmed_by_user=False ở lần gọi đầu tiên hoặc hỏi xác nhận người dùng trước.
+    Chỉ đặt confirmed_by_user=True SAU KHI người dùng xác nhận rõ ràng khung giờ và đích lưu.
+
+    Args:
+        workspace_id: Mã workspace hợp lệ trong Project Registry.
+        title: Tiêu đề buổi học / khối làm việc.
+        start_time: Giờ bắt đầu dạng 'YYYY-MM-DDTHH:MM'.
+        end_time: Giờ kết thúc dạng 'YYYY-MM-DDTHH:MM'.
+        task_id: ID task liên quan thuộc cùng workspace_id (tùy chọn).
+        notes: Ghi chú chi tiết cho buổi học (tùy chọn).
+        sync_to_google: True nếu người dùng muốn đẩy sự kiện lên Google Calendar.
+        confirmed_by_user: Chỉ đặt True SAU KHI người dùng đã xác nhận đồng ý tạo lịch.
+    """
+    try:
+        created = calendar_service.create_schedule_block(
+            workspace_id=workspace_id,
+            title=title,
+            start_time=start_time,
+            end_time=end_time,
+            task_id=task_id,
+            notes=notes,
+            sync_to_google=sync_to_google,
+            confirmed_by_user=confirmed_by_user,
+        )
+        return {"status": "ok", "data": created}
+    except Exception as exc:
+        return _format_error(exc)
+
+
+def delete_schedule_block_tool(
+    block_id: int,
+    confirmed_by_user: bool = False,
+) -> dict[str, Any]:
+    """Hủy một khối lịch học theo block_id (và xóa sự kiện trên Google Calendar nếu đã đồng bộ).
+
+    BẮT BUỘC hỏi xác nhận trước; chỉ đặt confirmed_by_user=True SAU KHI người dùng đồng ý hủy.
+
+    Args:
+        block_id: ID số nguyên của khối lịch học cần hủy.
+        confirmed_by_user: Chỉ đặt True SAU KHI người dùng xác nhận đồng ý hủy.
+    """
+    try:
+        deleted = calendar_service.delete_schedule_block(
+            block_id=block_id,
+            confirmed_by_user=confirmed_by_user,
+        )
+        return {"status": "ok", "data": deleted}
     except Exception as exc:
         return _format_error(exc)

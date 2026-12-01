@@ -31,3 +31,8 @@ workspaces/*/sources/*.docx
 workspaces/*/sources/*.pptx
 workspaces/*/confirmed_notes/*.md
 workspaces/*/exercises/*.md
+
+# Google Calendar OAuth secrets (tuyet doi khong day len Git)
+data/secrets/
+credentials.json
+token.json
