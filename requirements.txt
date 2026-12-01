@@ -1,0 +1,9 @@
+aiosqlite==0.22.1
+google-adk==2.15.1
+google-genai==2.34.0
+greenlet==3.5.6
+pydantic==2.14.4
+pydantic_core==2.50.5
+python-dotenv==1.2.4
+SQLAlchemy==2.1.9
+sqlalchemy-spanner==1.21.0
