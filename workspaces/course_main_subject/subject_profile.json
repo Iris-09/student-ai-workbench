@@ -1,0 +1,14 @@
+{
+  "workspace_id": "course_main_subject",
+  "subject_name": "Môn học chuyên ngành (Chưa cấu hình tên)",
+  "course_code": "",
+  "semester": "",
+  "textbooks": [],
+  "learning_goals": [
+    "Nắm chắc bản chất lý thuyết và điều kiện áp dụng công thức theo giáo trình",
+    "Giải được bài tập từ cơ bản đến nâng cao theo từng bước",
+    "Hệ thống hóa kiến thức trọng tâm để ôn kiểm tra và thi cuối kỳ"
+  ],
+  "chapters": [],
+  "notes": "Cập nhật tên môn học, mã môn và danh sách chương khi bắt đầu học."
+}

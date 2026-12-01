@@ -24,8 +24,26 @@ HANDOFF_INBOX_DIR = HANDOFF_DIR / "inbox"
 HANDOFF_PROCESSED_DIR = HANDOFF_DIR / "processed"
 HANDOFF_REJECTED_DIR = HANDOFF_DIR / "rejected"
 
+# Duong dan Workspace & Template cho Subject Agent (M3)
+WORKSPACES_DIR = PROJECT_ROOT / "workspaces"
+TEMPLATES_DIR = PROJECT_ROOT / "templates"
+SUBJECT_TEMPLATE_DIR = TEMPLATES_DIR / "subject_workspace_template"
+
 # Cau hinh model & mui gio
 GEMINI_MODEL = os.getenv("GEMINI_MODEL", "gemini-3.5-flash-lite").strip()
+STUDENT_AGENT_MODEL = os.getenv("STUDENT_AGENT_MODEL", GEMINI_MODEL).strip()
+SUBJECT_AGENT_MODEL = os.getenv("SUBJECT_AGENT_MODEL", "gemini-3.8-flash").strip()
+_DEFAULT_FALLBACK_CHAIN = "gemini-4-hydrogen,gemini-3.8-flash,gemini-3.5-flash-lite"
+
+
+def _parse_model_chain(raw_value: str) -> list[str]:
+    models = [m.strip() for m in raw_value.split(",") if m.strip()]
+    return models or ["gemini-3.5-flash-lite"]
+
+
+MODEL_FALLBACK_CHAIN = _parse_model_chain(
+    os.getenv("MODEL_FALLBACK_CHAIN", _DEFAULT_FALLBACK_CHAIN)
+)
 APP_TIMEZONE_NAME = os.getenv("APP_TIMEZONE", "Asia/Ho_Chi_Minh").strip()
 
 
@@ -52,3 +70,4 @@ def ensure_data_dirs() -> None:
     HANDOFF_INBOX_DIR.mkdir(parents=True, exist_ok=True)
     HANDOFF_PROCESSED_DIR.mkdir(parents=True, exist_ok=True)
     HANDOFF_REJECTED_DIR.mkdir(parents=True, exist_ok=True)
+    WORKSPACES_DIR.mkdir(parents=True, exist_ok=True)

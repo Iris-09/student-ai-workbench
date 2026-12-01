@@ -24,3 +24,10 @@ data/db/backups/
 data/handoff/inbox/*.json
 data/handoff/processed/*.json
 data/handoff/rejected/*.json
+
+# Subject workspace personal documents (tranh day file giao trinh nang len Git)
+workspaces/*/sources/*.pdf
+workspaces/*/sources/*.docx
+workspaces/*/sources/*.pptx
+workspaces/*/confirmed_notes/*.md
+workspaces/*/exercises/*.md
