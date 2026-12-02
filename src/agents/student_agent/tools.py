@@ -1,4 +1,10 @@
-from src.services import calendar_service, task_service, workspace_admin_service, workspace_service
+from src.services import (
+    calendar_service,
+    quick_note_service,
+    task_service,
+    workspace_admin_service,
+    workspace_service,
+)
 from datetime import datetime
 from typing import Any, Optional
 
@@ -612,5 +618,35 @@ def delete_workspace_tool(
     try:
         deleted = workspace_admin_service.delete_workspace(workspace_id)
         return {"status": "ok", "data": deleted}
+    except Exception as exc:
+        return _format_error(exc)
+
+    # ==============================================================================
+# M7: QUICK CAPTURE TOOLS (PHAN LOAI GHI CHU NHANH THANH TASK)
+# ==============================================================================
+
+
+def list_quick_notes_tool(status: str = "inbox") -> dict[str, Any]:
+    """Liệt kê các ghi chú nhanh (Quick Capture) đang chờ phân loại.
+
+    Args:
+        status: Trạng thái lọc ('inbox' để lấy ghi chú chưa xử lý, hoặc 'processed').
+    """
+    try:
+        notes = quick_note_service.list_quick_notes(status=status)
+        return {"status": "ok", "data": notes}
+    except Exception as exc:
+        return _format_error(exc)
+
+
+def mark_quick_note_processed_tool(note_id: int) -> dict[str, Any]:
+    """Đánh dấu một ghi chú nhanh đã được xử lý/phân loại xong.
+
+    Args:
+        note_id: ID của ghi chú nhanh trong bảng quick_notes.
+    """
+    try:
+        quick_note_service.mark_note_processed(note_id)
+        return {"status": "ok", "note_id": note_id, "new_status": "processed"}
     except Exception as exc:
         return _format_error(exc)

@@ -44,6 +44,9 @@ def apply_notion_theme() -> None:
         [data-testid="stDecoration"], .stAppDeployButton {
             display: none;
         }
+            [data-testid="InputInstructions"] {
+            display: none !important;
+        }
 
         .block-container {
             padding-top: 1.75rem;

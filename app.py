@@ -10,6 +10,9 @@ from src.handoff import handoff_service
 from src.services import (
     calendar_service,
     chat_service,
+    project_wiki_service,
+    quick_note_service,
+    search_service,
     subject_service,
     task_service,
     workspace_admin_service,
@@ -64,10 +67,12 @@ def _init_state() -> None:
         "active_page": "overview",
         "agent_clients": {},
         "active_chat_sessions": {},
+        "selected_chat_agent": "student_agent",
         "show_add_workspace": False,
         "selected_workspace_id": None,
         "ws_page_idx": 0,
         "pending_chat_prompt": None,
+        "active_search_query": "",
         "uploader_nonce": 0,
     }
     for k, v in defaults.items():
@@ -91,28 +96,31 @@ def _greeting_by_hour(hour: int) -> str:
 
 
 def _fmt_dt(val: str | None) -> str:
-    """Chuyen chuoi ISO co T va +07:00 thanh YYYY-MM-DD HH:MM gon gang."""
     if not val:
         return "—"
     return str(val).replace("T", " ")[:16]
 
 
 def _render_deadline_rows(tasks: list[dict], ws_name_map: dict[str, str], prefix: str) -> None:
-    """Hien thi danh sach deadline kem nut tick hoan thanh tai cho (dong bo 2 chieu voi Agent)."""
     for t in tasks:
         with st.container(border=True):
-            c_info, c_btn = st.columns([5.5, 1.3])
+            c_info, c_btn = st.columns([6, 1])
             ws_label = ws_name_map.get(t["workspace_id"], t["workspace_id"])
             c_info.markdown(
                 f'<div class="deadline-item-title">#{t["id"]} {t["title"]}</div>'
                 f'<div class="deadline-item-sub">'
                 f'{priority_badge_html(t.get("priority", "medium"))}'
                 f'{badge_html(ws_label, "tag-ws")}'
-                f'  ·  📅 {t.get("deadline") or "Không hạn"}'
+                f' &nbsp;·&nbsp; 📅 {t.get("deadline") or "Không hạn"}'
                 f'</div>',
                 unsafe_allow_html=True,
             )
-            if c_btn.button("✔️ Xong", key=f"{prefix}_done_{t['id']}", use_container_width=True):
+            if c_btn.button(
+                "✔️",
+                key=f"{prefix}_done_{t['id']}",
+                help="Đánh dấu hoàn thành",
+                use_container_width=True,
+            ):
                 task_service.complete_task(t["workspace_id"], t["id"])
                 st.rerun()
 
@@ -124,14 +132,15 @@ cal_status = calendar_service.get_calendar_connection_status()
 inbox_files = handoff_service.list_inbox_files()
 workspaces = workspace_service.list_workspaces()
 ws_name_map = {w["id"]: w["name"] for w in workspaces}
+quick_notes = quick_note_service.list_quick_notes(status="inbox")
 
 # ==============================================================================
-# SIDEBAR NAVIGATION (NOTION STYLE)
+# SIDEBAR: GLOBAL SEARCH + NAVIGATION + QUICK CAPTURE
 # ==============================================================================
 with st.sidebar:
     st.markdown(
         f"""
-        <div style="padding: 0.25rem 0.5rem 0.6rem 0.5rem;">
+        <div style="padding: 0.25rem 0.5rem 0.45rem 0.5rem;">
             <div style="font-size:1.05rem;font-weight:700;color:#37352F;">🎓 AI Workbench</div>
             <div style="font-size:0.78rem;color:#9B9A97;margin-top:2px;">
                 {now_dt.strftime('%d/%m/%Y · %H:%M')}
@@ -140,6 +149,20 @@ with st.sidebar:
         """,
         unsafe_allow_html=True,
     )
+
+    # 1. GLOBAL SEARCH (Tim kiem toan cuc)
+    with st.form("sidebar_global_search", clear_on_submit=False):
+        q_input = st.text_input(
+            "Tìm kiếm toàn cục",
+            value=st.session_state.get("active_search_query", ""),
+            placeholder="🔍 Tìm task, ghi chú, handoff...",
+            label_visibility="collapsed",
+        )
+        if st.form_submit_button("Tìm kiếm", use_container_width=True):
+            if q_input.strip():
+                st.session_state["active_search_query"] = q_input.strip()
+                st.session_state["active_page"] = "search"
+                st.rerun()
 
     inbox_suffix = f"  ({len(inbox_files)})" if inbox_files else ""
     nav_items = [
@@ -166,6 +189,49 @@ with st.sidebar:
 
     st.divider()
 
+    # 2. QUICK CAPTURE (Ghi chu nhanh + Nho Agent phan loai)
+    qn_title = f"📝 Ghi chú nhanh ({len(quick_notes)})" if quick_notes else "📝 Ghi chú nhanh"
+    with st.expander(qn_title, expanded=bool(quick_notes)):
+        with st.form("quick_capture_form", clear_on_submit=True):
+            new_note_text = st.text_input(
+                "Ghi nhanh ý tưởng / việc vặt:",
+                placeholder="Vd: Thứ 6 nộp slide mạch điện tử...",
+                label_visibility="collapsed",
+            )
+            if st.form_submit_button("➕ Lưu ghi chú", use_container_width=True):
+                if new_note_text.strip():
+                    quick_note_service.add_quick_note(new_note_text.strip())
+                    st.rerun()
+
+        if quick_notes:
+            for qn in quick_notes[:6]:
+                nc1, nc2 = st.columns([4.5, 1])
+                nc1.caption(f"• {qn['content']}")
+                if nc2.button("✕", key=f"del_qn_{qn['id']}", help="Xóa ghi chú"):
+                    quick_note_service.delete_quick_note(qn["id"])
+                    st.rerun()
+
+            if st.button(
+                "🤖 Nhờ Agent phân loại",
+                key="triage_quick_notes_btn",
+                use_container_width=True,
+            ):
+                lines = [
+                    "Hãy phân loại các ghi chú nhanh (Quick Capture) sau vào đúng workspace "
+                    "bằng cách tạo task phù hợp, sau đó gọi `mark_quick_note_processed_tool` "
+                    "cho từng ghi chú đã xử lý xong:"
+                ]
+                for qn in quick_notes:
+                    lines.append(f"- [Note #{qn['id']}] {qn['content']}")
+                st.session_state["selected_chat_agent"] = "student_agent"
+                st.session_state["pending_chat_prompt"] = "\n".join(lines)
+                st.session_state["active_page"] = "chat"
+                st.rerun()
+        else:
+            st.caption("Chưa có ghi chú nào đang chờ.")
+
+    st.divider()
+
     cal_dot = (
         "🟢 Google Calendar: Sẵn sàng"
         if cal_status["google_token_authorized"]
@@ -184,9 +250,67 @@ with st.sidebar:
 active_page = st.session_state["active_page"]
 
 # ==============================================================================
-# PAGE 1: TONG QUAN (HOME + CAROUSEL + CHI TIET WORKSPACE)
+# PAGE 0: KET QUA TIM KIEM TOAN CUC (GLOBAL SEARCH)
 # ==============================================================================
-if active_page == "overview":
+if active_page == "search":
+    query = st.session_state.get("active_search_query", "").strip()
+    top_b1, _ = st.columns([1.4, 4])
+    if top_b1.button("← Quay lại Tổng quan", use_container_width=True):
+        st.session_state["active_page"] = "overview"
+        st.rerun()
+
+    render_page_header(
+        breadcrumb="AI Workbench / Tìm kiếm toàn cục",
+        title=f"Kết quả cho: “{query}”" if query else "Tìm kiếm toàn cục",
+        subtitle="Quét xuyên suốt Công việc, Ghi chú nhanh, Ghi chú môn học và Lịch sử Handoff.",
+    )
+
+    if not query:
+        render_callout("Nhập từ khóa vào ô tìm kiếm ở cột trái rồi bấm <b>Tìm kiếm</b>.", variant="muted")
+    else:
+        res = search_service.global_search(query)
+        total_hits = sum(len(v) for v in res.values())
+
+        if total_hits == 0:
+            render_callout(f"Không tìm thấy dữ liệu nào khớp với từ khóa <b>{query}</b>.", variant="muted")
+        else:
+            st.caption(f"Tìm thấy tổng cộng **{total_hits}** kết quả.")
+
+            if res["tasks"]:
+                st.markdown('<div class="notion-section-title">✅ Công việc (Tasks)</div>', unsafe_allow_html=True)
+                _render_deadline_rows(res["tasks"], ws_name_map, prefix="srch_t")
+
+            if res["confirmed_notes"]:
+                st.markdown('<div class="notion-section-title">📚 Ghi chú môn học (Confirmed Notes)</div>', unsafe_allow_html=True)
+                for cn in res["confirmed_notes"]:
+                    with st.container(border=True):
+                        c1, c2 = st.columns([5, 1.3])
+                        ws_label = ws_name_map.get(cn["workspace_id"], cn["workspace_id"])
+                        c1.markdown(f"**📄 {cn['filename']}** · `{ws_label}`")
+                        c1.caption(cn["snippet"])
+                        if c2.button("Mở Môn học →", key=f"srch_cn_{cn['workspace_id']}_{cn['filename']}", use_container_width=True):
+                            st.session_state["active_page"] = "subject"
+                            st.rerun()
+
+            if res["quick_notes"]:
+                st.markdown('<div class="notion-section-title">📝 Ghi chú nhanh (Quick Capture)</div>', unsafe_allow_html=True)
+                for qn in res["quick_notes"]:
+                    with st.container(border=True):
+                        st.markdown(f"**#{qn['id']}** ({qn['status']}) — {qn['content']}")
+                        st.caption(f"Tạo lúc: {_fmt_dt(qn.get('created_at'))}")
+
+            if res["handoff"]:
+                st.markdown('<div class="notion-section-title">📥 Lịch sử Handoff</div>', unsafe_allow_html=True)
+                for hf in res["handoff"]:
+                    with st.container(border=True):
+                        ws_label = ws_name_map.get(hf["workspace_id"], hf["workspace_id"])
+                        st.markdown(f"**{hf['report_id']}** · `{ws_label}` · {_fmt_dt(hf.get('created_at'))}")
+                        st.caption(hf["snippet"])
+
+# ==============================================================================
+# PAGE 1: TONG QUAN (HOME + CAROUSEL + CHI TIET WORKSPACE & PROJECT WIKI)
+# ==============================================================================
+elif active_page == "overview":
     selected_ws_id = st.session_state.get("selected_workspace_id")
 
     # --- CHE DO XEM CHI TIET & CHINH SUA 1 WORKSPACE ---
@@ -194,7 +318,7 @@ if active_page == "overview":
         detail = workspace_admin_service.get_workspace_detail(selected_ws_id)
         ws_type = detail.get("type", "project")
 
-        top_back, top_jump = st.columns([1.4, 4])
+        top_back, _ = st.columns([1.4, 4])
         if top_back.button("← Quay lại Tổng quan", use_container_width=True):
             st.session_state["selected_workspace_id"] = None
             st.rerun()
@@ -205,83 +329,180 @@ if active_page == "overview":
             subtitle=f"Mã hệ thống: {detail['id']} · Phân loại: {'Môn học' if ws_type == 'subject' else 'Đồ án'}",
         )
 
-        det_left, det_right = st.columns([1.15, 1], gap="medium")
+        # Neu la Do an: chia 2 tab (Thong tin & Cong viec | Project Wiki)
+        if ws_type == "project":
+            ws_tab_info, ws_tab_wiki = st.tabs(["⚙️ Thông tin & Công việc", "📖 Project Wiki & Handoff"])
+        else:
+            ws_tab_info = st.container()
+            ws_tab_wiki = None
 
-        with det_left:
-            with st.container(border=True):
-                st.markdown("**✏️ Chỉnh sửa thông tin Workspace**")
-                with st.form(f"edit_ws_form_{selected_ws_id}"):
-                    e_name = st.text_input("Tên hiển thị", value=detail.get("name") or "")
-                    e_desc = st.text_area(
-                        "Mô tả ngắn",
-                        value=detail.get("description") or "",
-                        height=80,
+        with ws_tab_info:
+            det_left, det_right = st.columns([1.15, 1], gap="medium")
+
+            with det_left:
+                with st.container(border=True):
+                    st.markdown("**✏️ Chỉnh sửa thông tin Workspace**")
+                    with st.form(f"edit_ws_form_{selected_ws_id}"):
+                        e_name = st.text_input("Tên hiển thị", value=detail.get("name") or "")
+                        e_desc = st.text_area(
+                            "Mô tả ngắn",
+                            value=detail.get("description") or "",
+                            height=80,
+                        )
+                        cur_pct = detail.get("progress_percent")
+                        e_pct = st.slider(
+                            "Tiến độ (%)",
+                            min_value=0,
+                            max_value=100,
+                            value=int(cur_pct) if cur_pct is not None else 0,
+                        )
+                        if ws_type == "subject":
+                            ec1, ec2 = st.columns(2)
+                            e_code = ec1.text_input("Mã môn học", value=detail.get("course_code") or "")
+                            e_sem = ec2.text_input("Học kỳ", value=detail.get("semester") or "")
+                        else:
+                            e_code, e_sem = None, None
+
+                        if st.form_submit_button("💾 Lưu thay đổi", type="primary"):
+                            try:
+                                workspace_admin_service.update_workspace_info(
+                                    workspace_id=selected_ws_id,
+                                    name=e_name,
+                                    description=e_desc,
+                                    progress_percent=e_pct,
+                                    course_code=e_code,
+                                    semester=e_sem,
+                                )
+                                st.success("Đã cập nhật thông tin workspace.")
+                                st.rerun()
+                            except Exception as exc:
+                                st.error(str(exc))
+
+                with st.expander("🗑️ Vùng nguy hiểm (Xóa Workspace)", expanded=False):
+                    st.caption(
+                        "Xóa workspace khỏi SQLite (xóa các task & lịch gắn với workspace này; "
+                        "không xóa file tài liệu trên ổ cứng)."
                     )
-                    cur_pct = detail.get("progress_percent")
-                    e_pct = st.slider(
-                        "Tiến độ (%)",
-                        min_value=0,
-                        max_value=100,
-                        value=int(cur_pct) if cur_pct is not None else 0,
+                    confirm_del = st.checkbox(
+                        f"Tôi xác nhận muốn xóa '{detail['name']}'",
+                        key=f"chk_del_{selected_ws_id}",
                     )
-                    if ws_type == "subject":
-                        ec1, ec2 = st.columns(2)
-                        e_code = ec1.text_input("Mã môn học", value=detail.get("course_code") or "")
-                        e_sem = ec2.text_input("Học kỳ", value=detail.get("semester") or "")
-                    else:
-                        e_code, e_sem = None, None
+                    if st.button(
+                        "Xóa Workspace này",
+                        disabled=not confirm_del,
+                        key=f"btn_del_{selected_ws_id}",
+                    ):
+                        workspace_admin_service.delete_workspace(selected_ws_id)
+                        st.session_state["selected_workspace_id"] = None
+                        st.session_state["ws_page_idx"] = 0
+                        st.rerun()
 
-                    if st.form_submit_button("💾 Lưu thay đổi", type="primary"):
-                        try:
-                            workspace_admin_service.update_workspace_info(
-                                workspace_id=selected_ws_id,
-                                name=e_name,
-                                description=e_desc,
-                                progress_percent=e_pct,
-                                course_code=e_code,
-                                semester=e_sem,
-                            )
-                            st.success("Đã cập nhật thông tin workspace.")
-                            st.rerun()
-                        except Exception as exc:
-                            st.error(str(exc))
+            with det_right:
+                st.markdown('<div class="notion-section-title">Công việc đang mở</div>', unsafe_allow_html=True)
+                ws_tasks = [
+                    t
+                    for t in task_service.list_tasks(workspace_id=selected_ws_id)
+                    if t.get("status") != "done"
+                ]
+                if ws_tasks:
+                    _render_deadline_rows(ws_tasks, ws_name_map, prefix=f"det_{selected_ws_id}")
+                else:
+                    render_callout("Không có công việc đang mở trong workspace này.", variant="muted")
 
-            with st.expander("🗑️ Vùng nguy hiểm (Xóa Workspace)", expanded=False):
-                st.caption(
-                    "Xóa workspace khỏi SQLite (xóa các task & lịch gắn với workspace này; "
-                    "không xóa file tài liệu trên ổ cứng)."
-                )
-                confirm_del = st.checkbox(
-                    f"Tôi xác nhận muốn xóa '{detail['name']}'",
-                    key=f"chk_del_{selected_ws_id}",
-                )
-                if st.button(
-                    "Xóa Workspace này",
-                    disabled=not confirm_del,
-                    key=f"btn_del_{selected_ws_id}",
+                if ws_type == "subject":
+                    st.write("")
+                    if st.button("📚 Mở Không gian Môn học (Tài liệu & Ghi chú)", use_container_width=True):
+                        st.session_state["active_page"] = "subject"
+                        st.rerun()
+
+        # --- TAB PROJECT WIKI (CHI HIEN VOI DO AN) ---
+        if ws_tab_wiki is not None:
+            with ws_tab_wiki:
+                insights = project_wiki_service.get_latest_handoff_insights(selected_ws_id)
+                st.markdown('<div class="notion-section-title">Tóm tắt từ Handoff gần nhất</div>', unsafe_allow_html=True)
+                if insights["has_data"]:
+                    if insights["summary"]:
+                        render_callout(
+                            f"<b>Cập nhật lúc {_fmt_dt(insights['updated_at'])}:</b> {insights['summary']}"
+                        )
+                    ic1, ic2 = st.columns(2, gap="medium")
+                    with ic1:
+                        with st.container(border=True):
+                            st.markdown("**🚧 Vướng mắc hiện tại (Blockers)**")
+                            if insights["blockers"]:
+                                for b in insights["blockers"]:
+                                    st.markdown(f"- {b}")
+                            else:
+                                st.caption("Không có vướng mắc nào được ghi nhận.")
+                    with ic2:
+                        with st.container(border=True):
+                            st.markdown("**🧭 Quyết định kỹ thuật (Decisions)**")
+                            if insights["decisions"]:
+                                for d in insights["decisions"]:
+                                    st.markdown(f"- {d}")
+                            else:
+                                st.caption("Chưa có quyết định kỹ thuật mới.")
+                else:
+                    render_callout(
+                        "Chưa có báo cáo Handoff nào cho đồ án này. Khi chạy <code>export_handoff.py</code> "
+                        "từ Antigravity và nhập vào SQLite, các vướng mắc và quyết định kỹ thuật sẽ hiện tại đây.",
+                        variant="muted",
+                    )
+
+                st.markdown('<div class="notion-section-title">PROJECT_CONTEXT.md (Đồng bộ trực tiếp với Antigravity)</div>', unsafe_allow_html=True)
+                wiki_ctx = project_wiki_service.read_project_context(selected_ws_id)
+
+                with st.expander(
+                    f"📁 Thư mục mã nguồn: {wiki_ctx['root_path'] or 'Chưa cấu hình'}",
+                    expanded=not bool(wiki_ctx["root_path"]),
                 ):
-                    workspace_admin_service.delete_workspace(selected_ws_id)
-                    st.session_state["selected_workspace_id"] = None
-                    st.session_state["ws_page_idx"] = 0
-                    st.rerun()
+                    with st.form(f"set_root_path_{selected_ws_id}"):
+                        new_root = st.text_input(
+                            "Đường dẫn thư mục dự án trên máy tính:",
+                            value=wiki_ctx["root_path"],
+                            placeholder=r"C:\Users\Hoang\dev\projects\ten-do-an",
+                        )
+                        if st.form_submit_button("Lưu đường dẫn"):
+                            try:
+                                project_wiki_service.save_project_root_path(selected_ws_id, new_root)
+                                st.success("Đã lưu đường dẫn thư mục dự án.")
+                                st.rerun()
+                            except Exception as exc:
+                                st.error(str(exc))
 
-        with det_right:
-            st.markdown('<div class="notion-section-title">Công việc đang mở</div>', unsafe_allow_html=True)
-            ws_tasks = [
-                t
-                for t in task_service.list_tasks(workspace_id=selected_ws_id)
-                if t.get("status") != "done"
-            ]
-            if ws_tasks:
-                _render_deadline_rows(ws_tasks, ws_name_map, prefix=f"det_{selected_ws_id}")
-            else:
-                render_callout("Không có công việc đang mở trong workspace này.", variant="muted")
+                if wiki_ctx["root_path"]:
+                    if wiki_ctx["message"]:
+                        render_callout(wiki_ctx["message"], variant="muted")
 
-            if ws_type == "subject":
-                st.write("")
-                if st.button("📚 Mở Không gian Môn học (Tài liệu & Ghi chú)", use_container_width=True):
-                    st.session_state["active_page"] = "subject"
-                    st.rerun()
+                    wiki_mode = st.radio(
+                        "Chế độ xem Wiki:",
+                        options=["👁️ Đọc Markdown", "✏️ Chỉnh sửa trực tiếp"],
+                        horizontal=True,
+                        key=f"wiki_mode_{selected_ws_id}",
+                    )
+
+                    if wiki_mode == "👁️ Đọc Markdown":
+                        if wiki_ctx["content"].strip():
+                            with st.container(border=True):
+                                st.markdown('<div class="note-reader">', unsafe_allow_html=True)
+                                st.markdown(wiki_ctx["content"])
+                                st.markdown("</div>", unsafe_allow_html=True)
+                        else:
+                            render_callout("File `PROJECT_CONTEXT.md` đang trống. Chuyển sang **✏️ Chỉnh sửa trực tiếp** để viết nội dung.", variant="muted")
+                    else:
+                        edited_md = st.text_area(
+                            "Nội dung PROJECT_CONTEXT.md:",
+                            value=wiki_ctx["content"],
+                            height=380,
+                            key=f"wiki_editor_{selected_ws_id}",
+                        )
+                        if st.button("💾 Lưu PROJECT_CONTEXT.md", type="primary", key=f"save_wiki_{selected_ws_id}"):
+                            try:
+                                saved_path = project_wiki_service.save_project_context(selected_ws_id, edited_md)
+                                st.success(f"Đã ghi trực tiếp vào `{saved_path}`.")
+                                st.rerun()
+                            except Exception as exc:
+                                st.error(str(exc))
 
     # --- CHE DO TRANG CHU TONG QUAN ---
     else:
@@ -305,7 +526,6 @@ if active_page == "overview":
         cur_page = min(st.session_state["ws_page_idx"], total_pages - 1)
         st.session_state["ws_page_idx"] = cur_page
 
-        # Thanh tieu de Workspaces + nut < > + nut Them Workspace
         if total_pages > 1:
             h1, h_prev, h_pg, h_next, h_add = st.columns([3.2, 0.45, 0.6, 0.45, 1.35])
             with h1:
@@ -380,7 +600,6 @@ if active_page == "overview":
                         except Exception as exc:
                             st.error(str(exc))
 
-        # Hien thi dung 3 the cua trang hien tai (Carousel) + nut Mo chi tiet ben duoi
         start_idx = cur_page * page_size
         visible_ws = overview[start_idx : start_idx + page_size]
         cols = st.columns(3, gap="medium")
@@ -426,6 +645,7 @@ elif active_page == "chat":
         options=list(AGENT_REGISTRY.keys()),
         format_func=lambda k: AGENT_REGISTRY[k]["label"],
         label_visibility="collapsed",
+        key="selected_chat_agent",
     )
 
     sessions = chat_service.list_chat_sessions(selected_agent)
@@ -878,7 +1098,6 @@ elif active_page == "subject":
                 ]
                 st.dataframe(formatted_progress, use_container_width=True, hide_index=True)
 
-                # Xoa nhanh 1 dong tien do chuong (vd: xoa du lieu test CH01/CH02)
                 del_p1, del_p2 = st.columns([3.5, 1.5])
                 ch_to_del = del_p1.selectbox(
                     "Chọn chương cần xóa:",

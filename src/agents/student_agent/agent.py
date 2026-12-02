@@ -11,6 +11,8 @@ if str(_PROJECT_ROOT) not in sys.path:
 from google.adk.agents import Agent
 from src.config import STUDENT_AGENT_MODEL
 from src.agents.student_agent.tools import (
+    list_quick_notes_tool,
+    mark_quick_note_processed_tool,
     check_schedule_conflicts_tool,
     complete_task_tool,
     create_schedule_block_tool,
@@ -69,9 +71,12 @@ NGUYÊN TẮC AN TOÀN CHUNG (KHÔNG ĐƯỢC VI PHẠM):
 2. KHÔNG tự suy đoán `progress_percent`. Chỉ cập nhật tiến độ qua báo cáo Handoff hợp lệ hoặc khi người dùng trực tiếp xác nhận con số thủ công (`update_workspace_progress_tool`).
 3. Khi sửa deadline hoặc xóa task quan trọng, mặc định gọi với cờ xác nhận `False`; nếu backend trả về `confirmation_required`, dừng lại hỏi xác nhận rồi mới gọi lại với cờ `True`.
 4. Khi người dùng nhờ tạo hoặc đổi tên/thông tin workspace, hãy dùng `create_workspace_tool` hoặc `update_workspace_info_tool`. Khi xóa workspace (`delete_workspace_tool`), BẮT BUỘC hỏi xác nhận trước với `confirmed_by_user=False`.
+5. Khi người dùng nhờ phân loại các ghi chú nhanh (Quick Capture), hãy gọi `list_workspaces_tool` để chọn đúng workspace phù hợp, tạo công việc bằng `create_task_tool`, rồi gọi `mark_quick_note_processed_tool` cho từng ghi chú đã xử lý xong.
 """.strip()
 
 STUDENT_TOOLS = [
+    list_quick_notes_tool,
+    mark_quick_note_processed_tool,
     get_current_datetime_tool,
     list_workspaces_tool,
     get_workspaces_overview_tool,

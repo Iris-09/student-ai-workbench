@@ -83,3 +83,10 @@ Mặc định ứng dụng Google Cloud ở trạng thái **Testing** sẽ làm 
 4. Xóa file token cũ trên máy tính:
    ```bat
    del data\secrets\token.json
+---
+
+## 6. Bộ công cụ mở rộng phong cách Notion (M7)
+
+- **🔍 Tìm kiếm toàn cục (Global Search):** Gõ từ khóa bất kỳ vào ô tìm kiếm ở đầu Sidebar rồi bấm **Tìm kiếm** để quét xuyên suốt *Công việc*, *Ghi chú nhanh*, *Ghi chú môn học (`confirmed_notes/`)* và *Lịch sử Handoff*.
+- **📝 Ghi chú nhanh (Quick Capture):** Mở mục **Ghi chú nhanh** ở Sidebar để lưu nhanh ý tưởng hoặc việc vặt. Khi rảnh, bấm **`🤖 Nhờ Agent phân loại`** — hệ thống tự chuyển sang Student Agent để bóc tách các ghi chú thành task vào đúng workspace và dọn sạch hộp thư ghi chú.
+- **📖 Project Wiki (Đồ án):** Tại trang **🏠 Tổng quan**, bấm **`Mở chi tiết →`** trên thẻ của một Đồ án → chuyển sang tab **`📖 Project Wiki & Handoff`** để xem *Blockers*, *Quyết định kỹ thuật* từ Handoff gần nhất và đọc/sửa trực tiếp file `PROJECT_CONTEXT.md` (đồng bộ thẳng với Google Antigravity).
