@@ -385,6 +385,36 @@ with st.sidebar:
             unsafe_allow_html=True,
         )
 
+        # 2.5. Google Calendar (Ket noi / Ngat ket noi 1 cham)
+        _sec_lbl(tr("cal_settings_title"), top_margin="0.75rem")
+        if cal_status["google_token_authorized"]:
+            gc1, gc2 = st.columns([4.4, 1])
+            gc1.markdown(
+                f'<div style="background:{s_bg};border:1px solid {s_border};border-radius:6px;'
+                f'padding:0.32rem 0.5rem;margin-bottom:0.25rem;line-height:1.3;">'
+                f'<div style="font-size:0.74rem;font-weight:600;color:{s_text};">● {tr("cal_connected_label")}</div>'
+                f'<div style="font-size:0.68rem;color:{s_muted};overflow:hidden;'
+                f'text-overflow:ellipsis;white-space:nowrap;">{cal_status["calendar_id"]}</div></div>',
+                unsafe_allow_html=True,
+            )
+            if gc2.button("✕", key="disc_gcal_btn", use_container_width=True):
+                calendar_service.disconnect_google_calendar()
+                st.rerun()
+        elif cal_status["google_credentials_found"]:
+            if st.button(tr("cal_connect_btn"), key="sidebar_connect_gcal", use_container_width=True):
+                try:
+                    calendar_service.connect_google_calendar()
+                    st.success(tr("cal_connected_ok"))
+                    st.rerun()
+                except Exception as exc:
+                    st.error(str(exc))
+        else:
+            st.markdown(
+                f'<div style="font-size:0.71rem;color:{s_muted};line-height:1.35;">'
+                f'{tr("cal_no_creds")}</div>',
+                unsafe_allow_html=True,
+            )
+
         # 3. Tai khoan Gmail (Da tai khoan)
         _sec_lbl(tr("gmail_accounts_title"), top_margin="0.75rem")
         connected_accs = gmail_status.get("accounts") or []
@@ -1242,12 +1272,29 @@ elif active_page == "schedule":
             label_visibility="collapsed",
             key="schedule_view_mode",
         )
-    with bar_m:
-        include_google = st.checkbox(
-            tr("include_google"),
-            value=bool(cal_status["google_token_authorized"]),
-            disabled=not cal_status["google_token_authorized"],
-        )
+        with bar_m:
+            if cal_status["google_token_authorized"]:
+                include_google = st.checkbox(
+                    tr("include_google"),
+                    value=True,
+                )
+            elif cal_status["google_credentials_found"]:
+                include_google = False
+                if st.button(tr("cal_connect_btn"), key="page_connect_gcal", use_container_width=True):
+                    try:
+                        calendar_service.connect_google_calendar()
+                        st.session_state["cal_feedback"] = ("success", tr("cal_connected_ok"))
+                        st.session_state["cal_nonce"] = st.session_state.get("cal_nonce", 0) + 1
+                        st.rerun()
+                    except Exception as exc:
+                        st.error(str(exc))
+            else:
+                include_google = st.checkbox(
+                    tr("include_google"),
+                    value=False,
+                    disabled=True,
+                    help=tr("cal_no_creds"),
+                )
     with bar_r:
         if cal_view == "grid":
             if st.button(tr("cal_manage_cats"), key="toggle_cat_mgr", use_container_width=True):

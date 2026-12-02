@@ -9,6 +9,21 @@ A local-first, Notion-style AI workspace for students built with **Google ADK Mu
 - **Resilient LLM Pipeline:** Automatic retry on transient `503` server overload errors before gracefully falling back down the configured model chain.
 - **Desktop App Experience:** 1-click setup (`setup.bat`) and silent standalone launcher (`launch_workbench.vbs`) with no visible terminal window.
 
+## What's New (M9)
+
+- **1-Click Updater (`update.bat`)**: Pulls the latest code, installs new dependencies, and runs SQLite migrations automatically without touching your `.env`, database, or OAuth tokens.
+- **Notion-Style Weekly Calendar & Custom Color Categories**: Drag-and-drop to reschedule events, drag across empty slots to quick-add blocks, click any event to assign custom color categories, and connect/disconnect Google Calendar in 1 click directly from the UI.
+- **Multi-Account Gmail Triage (Read-Only) & Daily Briefing**: Connect one or more Gmail accounts (e.g., School + Personal) in **Settings & System**. Use **✨ Daily Briefing** or **📬 Triage Gmail** on the Overview page to scan your Primary inboxes, filter noise, and receive proposed tasks/events for confirmation.
+
+## Optional: Google Calendar & Gmail API Setup
+
+1. Create a Google Cloud project and enable **Google Calendar API** and **Gmail API** under **APIs & Services → Library**.
+2. Create an **OAuth Client ID** (Application type: **Desktop app**) and save the downloaded file as `data/secrets/credentials.json`.
+3. *(Recommended — Avoid 7-day token expiration)* Under **Google Auth Platform → Branding**, fill in your App name, support email, and Homepage/Privacy Policy URLs (your GitHub repo URL works for free). Then go to **Audience** and click **Publish App** to switch from *Testing* to **In production** (no Google verification submission is required for personal local use; click *Advanced → Continue* on the first login).
+4. Open the app → **Settings & System** to connect Google Calendar and one or more Gmail accounts (read-only `gmail.readonly` scope).
+
+> **Note for institutional (`.edu` / Workspace) accounts:** If your organization blocks third-party OAuth apps, enable Gmail auto-forwarding to your personal Gmail account instead.
+
 ---
 
 ## Quick Setup in 5 Minutes (Windows — No Git Required)

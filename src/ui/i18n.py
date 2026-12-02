@@ -110,6 +110,11 @@ TRANSLATIONS: dict[str, dict[str, str]] = {
         "cal_apply_color": "Áp dụng màu",
         "cal_color_updated": "Đã cập nhật danh mục màu",
         "cal_cat_label": "Danh mục màu",
+        "cal_settings_title": "Google Calendar",
+        "cal_connect_btn": "🔗 Kết nối Google Calendar",
+        "cal_connected_label": "Đã kết nối",
+        "cal_connected_ok": "Đã kết nối Google Calendar thành công.",
+        "cal_no_creds": "Cần có data/secrets/credentials.json để kết nối Calendar.",
     },
     "en": {
         "nav_group": "Workspace",
@@ -220,6 +225,11 @@ TRANSLATIONS: dict[str, dict[str, str]] = {
         "cal_apply_color": "Apply Color",
         "cal_color_updated": "Updated event category color",
         "cal_cat_label": "Category",
+        "cal_settings_title": "Google Calendar",
+        "cal_connect_btn": "🔗 Connect Google Calendar",
+        "cal_connected_label": "Connected",
+        "cal_connected_ok": "Google Calendar connected successfully.",
+        "cal_no_creds": "Place credentials.json in data/secrets/ to connect Calendar.",
     },
 }
 

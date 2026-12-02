@@ -749,3 +749,26 @@ def assign_category_to_google_event(
                 ).execute()
             except Exception:
                 pass
+
+def connect_google_calendar(
+    credentials_path: Path | None = None,
+    token_path: Path | None = None,
+) -> dict[str, Any]:
+    """Mo trinh duyet cap quyen Google Calendar OAuth2 va luu token.json."""
+    _get_google_calendar_service(
+        credentials_path=credentials_path,
+        token_path=token_path,
+    )
+    return get_calendar_connection_status(
+        credentials_path=credentials_path,
+        token_path=token_path,
+    )
+
+
+def disconnect_google_calendar(token_path: Path | None = None) -> bool:
+    """Ngat ket noi Google Calendar bang cach xoa file token.json."""
+    tok_file = token_path or GOOGLE_TOKEN_PATH
+    if tok_file.exists():
+        tok_file.unlink(missing_ok=True)
+        return True
+    return False

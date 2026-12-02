@@ -104,3 +104,20 @@ For any coding project stored locally on your machine (e.g., `<your-project-dir>
    - Ask the coding agent to update `PROJECT_CONTEXT.md` with new technical decisions and export a handoff JSON report to `handoff/latest_update.json`.
    - Copy or export the JSON file into `<project-root>\data\handoff\inbox\` (e.g., via `python handoff\export_handoff.py`).
    - Open Workbench → **`✅ Tasks & Handoff`** → click **`Import`** to sync progress, blockers, decisions, and follow-up tasks in one click.
+
+## 8. Weekly Calendar & Color Categories
+
+- **Reschedule**: Drag any Workbench or Google Calendar event to a new time slot (or drag its bottom edge to resize).
+- **Quick-Add**: Click and drag across any empty time range on the calendar grid to open the quick-add form.
+- **Custom Color Categories**: Click **🎨 Color Categories** to create, rename, recolor, or delete categories. Click any event on the grid to apply a category color (synced with Google Calendar `colorId` where applicable).
+- **1-Click Connection**: Connect or disconnect Google Calendar anytime from the **Schedule** toolbar or **Settings & System** in the sidebar.
+
+## 9. Multi-Account Gmail & Daily Briefing
+
+- **Add Accounts**: Open **Settings & System → Gmail Accounts (Read-only)**, enter a short label (e.g., `School`, `Personal`), and click **➕ Connect Gmail**. Repeat to link multiple inboxes.
+- **Daily Briefing**: Click **✨ Daily Briefing** on the Overview page to generate a concise summary combining today's schedule, overdue/upcoming tasks, and important Primary inbox emails across all connected accounts.
+- **Triage Gmail**: Click **📬 Triage Gmail** to scan the last 48 hours of Primary emails, skip promotional/automated noise, and review proposed tasks or calendar blocks before anything is created.
+
+## 10. Updating the App
+
+Run `update.bat` from the project root whenever you pull a new version. Your `.env`, SQLite database (`data/db/`), and Google OAuth tokens (`data/secrets/`) are never overwritten.
