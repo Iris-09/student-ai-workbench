@@ -1,110 +1,118 @@
-# Sổ Tay Bảo Trì, Sao Lưu & An Toàn Git — Personal Student AI Workbench
+# Maintenance, Backup & Git Security — Personal Student AI Workbench
 
-Tài liệu kỹ thuật chứa sẵn các câu lệnh Command Prompt (Windows) để bảo trì, sao lưu dữ liệu, xử lý lỗi và đảm bảo an toàn bảo mật khi dùng lâu dài.
+Technical reference containing ready-to-run Windows Command Prompt commands for backing up data, tuning models, fixing stuck ports, maintaining Google Calendar OAuth2, and keeping sensitive files out of Git.
 
-*(Luôn mở Command Prompt tại `C:\Users\Hoang\dev\student-ai-workbench` và bật môi trường ảo `.venv\Scripts\activate` trước khi chạy các lệnh Python bên dưới.)*
+*(Always open Command Prompt in `<project-root>` and activate `.venv\Scripts\activate` before running the Python commands below.)*
 
 ---
 
-## 1. Sao lưu & Khôi phục dữ liệu (Backup & Restore)
+## 1. Backup & Restore
 
-Toàn bộ dữ liệu quan trọng nhất của bạn nằm ở **3 nơi** (đều bị `.gitignore` chặn đẩy lên GitHub nên bắt buộc tự sao lưu cục bộ hoặc lên Google Drive):
-1. `data\db\workbench.db` — Toàn bộ workspace, công việc, lịch học, tiến độ và lịch sử chat AI.
-2. `workspaces\` — Toàn bộ slide/giáo trình PDF và ghi chú đã xác nhận (`confirmed_notes/`).
-3. `.env` và `data\secrets\` — API Key và chứng chỉ Google Calendar (`credentials.json`, `token.json`).
+All critical personal data lives in **3 local locations** (excluded from Git via `.gitignore`, so back them up regularly to an external drive or cloud storage):
+1. `data\db\workbench.db` — All workspaces, tasks, schedules, study progress, quick notes, and chat history.
+2. `workspaces\` — All uploaded PDF/MD study materials and `confirmed_notes/`.
+3. `.env` and `data\secrets\` — Your Gemini API Key and Google Calendar credentials (`credentials.json`, `token.json`).
 
-### Lệnh sao lưu nhanh ra thư mục riêng (ví dụ lưu sang `D:\Backups\workbench_backup`)
+### Quick Backup Command (replace `<backup-dir>` with your destination folder)
 ```bat
-mkdir D:\Backups\workbench_backup 2>nul
-copy /Y data\db\workbench.db D:\Backups\workbench_backup\
-xcopy /E /I /Y workspaces D:\Backups\workbench_backup\workspaces
+mkdir "<backup-dir>" 2>nul
+copy /Y data\db\workbench.db "<backup-dir>\"
+xcopy /E /I /Y workspaces "<backup-dir>\workspaces"
 ```
 
-### Khôi phục dữ liệu khi cài lại máy hoặc chuyển máy mới
-1. `git clone` repo về máy, `cd` vào thư mục dự án, tạo `.venv` và cài thư viện:
-   ```bat
-   cd C:\Users\Hoang\dev\student-ai-workbench
-   python -m venv .venv
-   .venv\Scripts\activate
-   pip install -r requirements.txt
-   ```
-2. Chép lại file `.env`, `data\secrets\credentials.json`, `data\db\workbench.db` và thư mục `workspaces\` vào đúng vị trí cũ.
-3. Chạy `run_dashboard.bat` để hệ thống tự kiểm tra migration và mở lại bình thường.
+### Restore on a New PC or Fresh Install
+1. Download/clone the repository, open the folder, and run **`setup.bat`** (or create `.venv` and run `pip install -r requirements.txt`).
+2. Copy your backed-up `.env`, `data\secrets\credentials.json`, `data\db\workbench.db`, and `workspaces\` into their original locations.
+3. Launch **`launch_workbench.vbs`** (or `run_dashboard.bat`) — migrations run automatically on startup.
 
 ---
 
-## 2. Cấu hình Model & Xử lý lỗi API (`.env`)
+## 2. Model Configuration & API Error Handling (`.env`)
 
-Mở file `.env` tại thư mục gốc khi cần thay đổi:
-- **Đổi API Key:** Sửa dòng `GOOGLE_API_KEY=...` (nếu tạo key mới trên Google AI Studio).
-- **Đổi Model cho Student Agent:** Sửa dòng `STUDENT_AGENT_MODEL=gemini-3.5-flash-lite`.
-- **Đổi chuỗi dự phòng cho Subject Agent:** Sửa dòng:
+Open `.env` in `<project-root>` to customize runtime behavior:
+- **API Key:** `GOOGLE_API_KEY=...`
+- **Personalization & Locale:** `USER_NAME=...`, `APP_LANGUAGE=en` (or `vi`), `APP_TIMEZONE=Asia/Qatar` (or any IANA timezone).
+- **Student Agent Model:** `STUDENT_AGENT_MODEL=gemini-3.5-flash-lite`
+- **Subject Agent Fallback Chain:**
   ```env
   MODEL_FALLBACK_CHAIN=gemini-4-hydrogen,gemini-3.8-flash,gemini-3.5-flash-lite
   ```
-- **Lưu ý:** Sau mọi chỉnh sửa trong `.env`, bắt buộc tắt Dashboard (`Ctrl + C`) và chạy lại `run_dashboard.bat` để nạp cấu hình mới.
+  *(Built-in `503` Retry: Each model automatically retries up to 2 times with `1.5s → 3.0s` backoff on transient `503`/`UNAVAILABLE` errors before falling back to the next model.)*
+- **Important:** After editing `.env`, stop the server (**⚙️ Settings & System → 🛑 Stop Server** or `Ctrl + C`) and restart the app to apply changes.
 
 ---
 
-## 3. Bảo trì Google Calendar (OAuth2 Token)
+## 3. Troubleshooting: Port 8501 Already in Use
 
-Nếu tab Lịch hoặc Agent báo lỗi `invalid_grant`, `RefreshError` hoặc mất kết nối Google Calendar:
-1. Xóa file token cũ:
+If you see `Port 8501 is not available` or the app is stuck on an old error screen while running in the background:
+
+1. **Terminate the background process holding port `8501`:**
+   ```bat
+   for /f "tokens=5" %a in ('netstat -aon ^| findstr :8501 ^| findstr LISTENING') do taskkill /F /PID %a
+   ```
+2. **Restart the app** via `launch_workbench.vbs` or `run_dashboard.bat`.
+
+---
+
+## 4. Google Calendar Maintenance (OAuth2 Token)
+
+If the Schedule tab or Student Agent reports `invalid_grant`, `RefreshError`, or lost calendar access:
+1. Delete the expired token:
    ```bat
    del data\secrets\token.json
    ```
-2. Chạy lại lệnh cấp quyền:
+2. Re-run authorization:
    ```bat
    python -c "from src.services.calendar_service import _get_google_calendar_service; _get_google_calendar_service(); print('OK')"
    ```
-3. Đăng nhập lại trên trình duyệt (nếu ứng dụng đã **Publish App** trên Google Cloud Console thì token sẽ tự gia hạn lâu dài, hiếm khi phải làm lại bước này).
+3. Sign in via the browser window. *(See `USER_GUIDE.md` Section 5 to publish your OAuth app so tokens auto-refresh long-term.)*
 
 ---
 
-## 4. Dọn dẹp cơ sở dữ liệu SQLite (Khi cần làm sạch)
+## 5. SQLite Maintenance & Automated Tests
 
-### Kiểm tra và chạy lại toàn bộ Migrations (an toàn, không mất dữ liệu cũ)
+### Re-run All Database Migrations (Safe & Idempotent)
 ```bat
 python -c "from src.db.migrate import run_migrations; run_migrations(); print('Migrations OK')"
 ```
 
-### Dọn sạch lịch sử Chat cũ trên Dashboard (nếu muốn giải phóng dung lượng DB)
+### Clear Dashboard Chat History (Optional Cleanup)
 ```bat
-python -c "from src.db.connection import db_session; c = db_session(); conn = c.__enter__(); conn.execute('DELETE FROM ui_chat_messages'); conn.execute('DELETE FROM ui_chat_sessions'); c.__exit__(None, None, None); print('Da xoa toan bo lich su chat UI!')"
+python -c "from src.db.connection import db_session; c = db_session(); conn = c.__enter__(); conn.execute('DELETE FROM ui_chat_messages'); conn.execute('DELETE FROM ui_chat_sessions'); c.__exit__(None, None, None); print('Cleared all UI chat history!')"
 ```
 
-### Chạy lại toàn bộ bộ kiểm thử tự động (sau khi sửa code)
+### Run Full Automated Test Suite (Stop the Dashboard Server First)
 ```bat
 for %f in (tests\test_*.py) do (echo === Running %~nf === & python -m tests.%~nf)
 ```
 
 ---
 
-## 5. Bảo trì thư viện & Cảnh báo Streamlit
+## 6. Dependencies & Streamlit Warnings
 
-- **Cập nhật file `requirements.txt` sau khi cài thêm thư viện mới:**
+- **Update `requirements.txt` after installing new packages:**
   ```bat
-  pip freeze | findstr /i "google-adk google-genai python-dotenv aiosqlite pydantic sqlalchemy greenlet pypdf google-api-python-client google-auth-oauthlib google-auth-httplib2 streamlit" > requirements.txt
+  pip freeze | findstr /i "google-adk google-genai python-dotenv aiosqlite pydantic sqlalchemy greenlet pypdf google-api-python-client google-auth-oauthlib google-auth-httplib2 streamlit tzdata" | findstr /v /i "spanner" > requirements.txt
   ```
-- **Xử lý cảnh báo `use_container_width` của Streamlit:** Nếu muốn tắt hẳn dòng cảnh báo `Please replace 'use_container_width' with 'width'` trong terminal, mở `app.py` trong VS Code, bấm `Ctrl + H` (Find & Replace) và thay toàn bộ `use_container_width=True` thành `width="stretch"`, rồi lưu lại.
+- **Silence Streamlit `use_container_width` deprecation warnings (optional):** Open `app.py`, press `Ctrl + H`, and replace `use_container_width=True` with `width="stretch"`.
 
 ---
 
-## 6. Checklist An Toàn Git (Bắt buộc kiểm tra trước mỗi lần `git push`)
+## 7. Git Security Checklist (Verify Before Every `git push`)
 
-Luôn chạy `git status` trước khi `git add .` và kiểm tra **tuyệt đối KHÔNG xuất hiện** các file/thư mục nhạy cảm sau:
+Always run `git status` before `git add .` and ensure **NONE** of the following appear:
 
-| Không được xuất hiện trong `git status` | Lý do bảo mật |
+| Must NEVER Appear in `git status` | Security / Privacy Reason |
 | :--- | :--- |
-| `.env` | Chứa `GOOGLE_API_KEY` cá nhân |
-| `data/secrets/`, `credentials.json`, `token.json` | Chứa khóa OAuth2 truy cập Google Calendar |
-| `data/db/*.db` (`workbench.db`, `adk_sessions.db`) | Chứa dữ liệu học tập, lịch và hội thoại cá nhân |
-| `.venv/` | Môi trường Python nặng hàng trăm MB |
-| `workspaces/*/sources/*.pdf`, `data/handoff/inbox/*.json` | Tài liệu học tập và báo cáo tiến độ riêng tư |
+| `.env` | Contains your private `GOOGLE_API_KEY` |
+| `data/secrets/`, `credentials.json`, `token.json` | Contains Google Calendar OAuth2 credentials & tokens |
+| `data/db/*.db` (`workbench.db`, `adk_sessions.db`) | Contains personal tasks, schedules, and chat history |
+| `.venv/` | Large local Python virtual environment |
+| `workspaces/*/sources/*.pdf`, `data/handoff/inbox/*.json` | Private study materials and project progress reports |
 
-### Xử lý khẩn cấp nếu lỡ `git add` nhầm file nhạy cảm (trước khi `git commit`)
+### Emergency Unstage (If Accidentally Added Before `git commit`)
 ```bat
 git reset HEAD .env
 git reset HEAD data/secrets/
 ```
-*(Nếu lỡ đã `git push` file `.env` hoặc `credentials.json` lên GitHub công khai, hãy **thu hồi/xóa ngay API Key** trên Google AI Studio và tạo lại OAuth Client mới trên Google Cloud Console thay vì chỉ xóa commit.)*
+*(If `.env` or `credentials.json` is ever pushed to a public repository, **immediately revoke/delete the API Key** in Google AI Studio and regenerate your OAuth Client in Google Cloud Console.)*

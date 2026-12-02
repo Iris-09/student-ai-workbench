@@ -10,6 +10,5 @@ pydantic_core==2.50.5
 pypdf==7.2.0
 python-dotenv==1.2.4
 SQLAlchemy==2.1.9
-sqlalchemy-spanner==1.21.0
 streamlit==1.67.0
 tzdata==2026.6

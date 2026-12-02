@@ -1,92 +1,106 @@
-# Sổ Tay Vận Hành — Personal Student AI Workbench (M6.5)
+# User Guide — Personal Student AI Workbench (M8)
 
-Tài liệu hướng dẫn quy trình sử dụng hằng ngày, bảo trì và xử lý sự cố cho toàn bộ hệ thống gồm **Streamlit Dashboard (Notion-style)**, **Student Agent**, **Subject Agent**, **2 Coding Workspaces (Google Antigravity)** và **Google Calendar**.
-
----
-
-## 1. Khởi động hệ thống hằng ngày
-
-Tại thư mục gốc `C:\Users\Hoang\dev\student-ai-workbench`:
-
-- **Giao diện chính (dùng hằng ngày):** Nhấp đúp `run_dashboard.bat` (hoặc chạy `streamlit run app.py --server.port 8501` trong `(.venv)`) → mở `http://localhost:8501`.
-- **Giao diện Debug Google ADK (soi chi tiết log tool/event):** Nhấp đúp `run_adk.bat` → mở `http://127.0.0.1:8000`.
-
-### Phân bổ Model mặc định (cấu hình tại `.env`)
-- **Student Agent:** `gemini-3.5-flash-lite` (tốc độ cao, tiết kiệm quota cho quản lý workspace, task, tiến độ và lập lịch).
-- **Subject Agent:** Chuỗi Auto-Fallback `gemini-4-hydrogen -> gemini-3.8-flash -> gemini-3.5-flash-lite` (tự động hạ cấp khi gặp lỗi `503` quá tải, `429` chạm giới hạn hoặc `404` chưa mở).
+Complete operational handbook for daily usage of **Personal Student AI Workbench**, covering the **Notion-style Streamlit Dashboard**, **Student Agent**, **Subject Agent**, **Google Calendar Sync**, and **Ecosystem Integration** (Google AI Pro, NotebookLM, and Google Antigravity).
 
 ---
 
-## 2. Quản lý Workspace & Công việc (Đồng bộ 2 chiều UI ↔ AI Chat)
+## 1. Daily Startup & Customization
 
-Mọi thao tác trên Dashboard và qua Chatbot đều ghi trực tiếp vào `data\db\workbench.db`, nên bạn có thể chọn cách nào tiện hơn:
+From your project root directory (`<project-root>`):
+- **Standalone App Mode (Recommended):** Double-click **`launch_workbench.vbs`** (or its Desktop shortcut). It starts the server silently in the background and opens a clean app window without browser tabs.
+- **Terminal Mode:** Double-click **`run_dashboard.bat`** (or run `streamlit run app.py --server.port 8501` inside `.venv`) and open `http://localhost:8501`.
+- **Google ADK Debug UI (Optional):** Double-click **`run_adk.bat`** → open `http://127.0.0.1:8000` to inspect raw agent tool calls and events.
+- **Clean Shutdown:** Open **⚙️ Settings & System** at the bottom of the sidebar and click **🛑 Stop Server**.
 
-### Trang `🏠 Tổng quan`
-- **Thêm Workspace mới:** Bấm **`➕ Thêm Workspace`** ở góc phải mục *Workspaces* (hoặc nhắn Student Agent: *"Tạo workspace môn học 'Mạch điện tử' mã CE124"*). Khi tạo loại **Môn học**, hệ thống tự sinh thư mục `sources/` và `confirmed_notes/`.
-- **Lướt & Chỉnh sửa Workspace:** Khi có từ 4 workspace trở lên, dùng nút **`◀ ▶`** để lướt ngang. Bấm **`Mở chi tiết →`** dưới mỗi thẻ để đổi tên, kéo thanh tiến độ, sửa mã môn/học kỳ hoặc xóa workspace.
-- **Tick hoàn thành tại chỗ:** Tại mục *Deadline trong 7 ngày tới* và *Công việc quá hạn*, bấm **`✔️ Xong`** để hoàn thành ngay — Chatbot sẽ cập nhật trạng thái tức thì.
+### Interface Controls
+- **Dark / Light Mode:** Click the **☀️ / 🌙** button at the top-right of the sidebar.
+- **Language & Font:** Open **⚙️ Settings & System** to switch between **🇻🇳 Tiếng Việt / 🇬🇧 English** and **Notion Mono / Notion Sans**.
+- **Personalization (`.env`):** Set `USER_NAME`, `APP_LANGUAGE` (`en` or `vi`), and `APP_TIMEZONE` (any standard IANA timezone such as `Asia/Qatar`, `Asia/Ho_Chi_Minh`, `Europe/London`). All displayed timestamps automatically convert to your configured timezone.
 
-### Trang `✅ Công việc & Handoff`
-- **2 chế độ xem:** Chuyển linh hoạt giữa **🗂️ Kanban (4 cột)** và **📋 Bảng sửa trực tiếp** (nhấp đúp sửa tiêu đề, ưu tiên, trạng thái, hạn chót rồi bấm `💾 Lưu thay đổi bảng`).
-- **Handoff Inbox:** Khi có file JSON báo cáo tiến độ từ Antigravity hoặc Subject Agent gửi sang `data\handoff\inbox\`, chỉ cần bấm **`Nhập vào SQLite`** để tự động cập nhật tiến độ và tạo các task tiếp theo.
-
----
-
-## 3. Quy trình dùng AI Agents (`💬 Chat AI Agents`)
-
-Lịch sử hội thoại của cả 2 Agent được lưu bền vững trong SQLite (`ui_chat_sessions`, `ui_chat_messages`). Bạn có thể chọn mở lại phiên chat cũ ở ô dropdown phía trên, bấm `➕ Phiên mới`, `🗑️ Xóa phiên`, hoặc bấm các nút gợi ý lệnh nhanh 1 chạm.
-
-### Student Agent (Điều phối & Lập lịch)
-- **Quản lý Workspace:** *"Tạo workspace đồ án 'IoT Smart Home'"*, *"Đổi tên workspace `course_main_subject` thành 'Kiến trúc máy tính'"*.
-- **Tìm giờ trống & Xếp lịch:** *"Cho tôi xem khoảng giờ trống ngày mai"* (tự đối chiếu SQLite và Google Calendar, trả về nguyên các khoảng trống kèm tổng số giờ).
-- **Tạo / Hủy lịch (Human-in-the-loop):** *"Đặt lịch 'Tối ưu FPS Smart Photobooth' cho `proj_smart_photobooth` từ 19:00 đến 21:00 ngày mai và đồng bộ Google Calendar."* → Agent luôn hỏi xác nhận trước khi tạo hoặc hủy.
-- **Báo cáo tuần:** *"Tạo báo cáo tổng hợp tiến độ tuần này cho tôi."*
-
-### Subject Agent (Học môn chuyên ngành)
-1. Vào trang **`📚 Môn học (Subject)`**, chọn môn học và kéo thả file `.pdf`, `.md`, `.txt` vào khung **Tải tài liệu nguồn** (có thể bấm `🗑️` để xóa file cũ).
-2. Sang **`💬 Chat AI Agents`** chọn **Subject Agent** để hỏi bài, giải thích công thức, tóm tắt chương hoặc tạo câu hỏi tự luyện bám sát slide.
-3. Khi ưng ý bản tóm tắt, nhắn: *"Lưu bản tóm tắt này vào `confirmed_notes` giúp tôi"* và *"Ghi nhận tiến độ Chương 1 đã ôn tập"*.
-4. Trước kỳ thi, mở lại trang **`📚 Môn học (Subject)`** để đọc kho ghi chú chuẩn toàn màn hình và xem lại bảng tiến độ từng chương (có nút `🗑️ Xóa chương` khi cần dọn).
+### Default Model Allocation (`.env`)
+- **Student Agent:** `gemini-3.5-flash-lite` (fast and quota-efficient for workspace management, tasks, and calendar scheduling).
+- **Subject Agent:** Auto-retry + Auto-fallback chain (`gemini-4-hydrogen → gemini-3.8-flash → gemini-3.5-flash-lite`). Automatically retries transient `503` overload errors up to 2 times before stepping down to the next model.
 
 ---
 
-## 4. Quy trình dùng 2 Coding Workspaces trên Google Antigravity
+## 2. Workspaces & Tasks (2-Way Sync: UI ↔ AI Chat)
 
-Hai thư mục dự án độc lập:
-- `C:\Users\Hoang\dev\projects\smart-photobooth` (`proj_smart_photobooth`)
-- `C:\Users\Hoang\dev\projects\embedded-systems-design` (`proj_embedded_design`)
+All UI actions and AI Agent tool calls write to the same local database (`data/db/workbench.db`).
 
-1. **Mở riêng từng cửa sổ:** Làm đồ án nào chỉ mở đúng thư mục đó trong Antigravity (không mở thư mục cha `projects\`).
-2. **Đầu phiên code:** Nhắn Coding Agent:
-   > *"Đọc `@AGENT_RULES.md` và `@PROJECT_CONTEXT.md` trước, sau đó hỗ trợ tôi làm phần..."*
-3. **Cuối phiên code (Handoff về Workbench):**
-   - Nhắn Coding Agent:
-     > *"Cập nhật `@PROJECT_CONTEXT.md` nếu có quyết định kỹ thuật mới, rồi xuất báo cáo handoff vào `handoff/latest_update.json` theo đúng schema trong `@AGENT_RULES.md`."*
-   - Chạy 1 lệnh trong terminal dự án:
-     ```bat
-     python handoff\export_handoff.py
-     ```
-   - Mở Dashboard → **`✅ Công việc & Handoff`** → bấm **`Nhập vào SQLite`**.
+### `🏠 Overview`
+- **Add Workspace:** Click **`➕ New Workspace`** (or ask Student Agent: *"Create a subject workspace 'Digital Logic' code CS201"*). Creating a **Subject** automatically provisions `sources/` and `confirmed_notes/` folders.
+- **Browse & Edit:** Use **`◀ ▶`** to paginate when you have more than 3 workspaces. Click **`Open details →`** on any card to rename, update progress, edit course info, or delete the workspace.
+- **1-Click Complete:** Click **`✔️`** on any task under *Due in Next 7 Days* or *Overdue Tasks* to mark it done immediately.
+
+### `✅ Tasks & Handoff`
+- **Dual Views:** Switch freely between **🗂️ Kanban** (4 status columns) and **📋 Table** (double-click any cell to edit title, priority, status, or deadline, then click **💾 Save Table**).
+- **Handoff Inbox:** When JSON progress reports arrive in `data/handoff/inbox/`, click **`Import`** to automatically update project progress, log blockers/decisions, and generate next tasks.
 
 ---
 
-## 5. Lịch học & Khắc phục hết hạn Token Google Calendar sau 7 ngày
+## 3. Working with AI Agents (`💬 AI Agents Chat`)
 
-Trên trang **`📅 Lịch học & Calendar`**, bạn có thể chọn xem nhanh **7 / 14 / 30 ngày tới** và gộp thời khóa biểu từ Google Calendar (các lịch trường/cá nhân sẽ hiển thị phân loại `Lịch trường / Cá nhân` và được Student Agent tự động né khi tìm giờ trống).
+Chat sessions are stored persistently in SQLite. Use the top bar to switch between past sessions, click **`➕ New Chat`**, **`🗑️ Delete`**, or click any **Quick Prompt** button. Both agents automatically reply in the same language you type (English or Vietnamese).
 
-### Cách Publish OAuth App để Token tự gia hạn vĩnh viễn (không phải đăng nhập lại mỗi 7 ngày)
-Mặc định ứng dụng Google Cloud ở trạng thái **Testing** sẽ làm hết hạn `token.json` sau 7 ngày. Để khắc phục hoàn toàn (vẫn **miễn phí 0 đồng**, không cần nộp hồ sơ xác minh vì chỉ có 1 mình bạn sử dụng):
+- **Student Agent (Planner & Scheduler):**
+  - *Workspaces:* *"Create a project workspace 'IoT Weather Station'"*, *"List all my active workspaces."*
+  - *Free-Time Detection:* *"Show my free time slots tomorrow"* (cross-checks SQLite and Google Calendar).
+  - *Scheduling (Human-in-the-loop):* *"Schedule 'Review midterm slides' for 19:00–21:00 tomorrow and sync to Google Calendar."* The agent always asks for confirmation before creating or canceling calendar events.
+- **Subject Agent (Study & Notes):**
+  1. Open **`📚 Subjects & Notes`**, pick a subject, and drag-and-drop `.pdf`, `.md`, or `.txt` files into the uploader.
+  2. Ask **Subject Agent** to list documents, summarize key points, save finalized summaries into `confirmed_notes/`, and update chapter mastery progress.
+  3. Revisit **`📚 Subjects & Notes`** before exams to read your clean Markdown notes and review weak points.
 
-1. Mở **Google Cloud Console**, chọn đúng project **`Student AI Workbench API`**.
-2. Vào menu 3 gạch (góc trên bên trái) → **Google Auth Platform → Audience** *(hoặc **APIs & Services → OAuth consent screen**)*.
-3. Tại mục **Publishing status** (đang là `Testing`), bấm **`PUBLISH APP`** → xác nhận chuyển sang **`In production`**.
-4. Xóa file token cũ trên máy tính:
+---
+
+## 4. Notion-Style Power Tools
+
+- **🔍 Global Search:** Type any keyword into the sidebar search box and press **`Enter`** to search across *Tasks*, *Quick Notes*, *Confirmed Notes*, and *Handoff History*.
+- **📝 Quick Capture:** Jot down fleeting tasks or ideas in the sidebar's **Quick Capture** box and press **`Enter`**. Later, click **`🤖 Triage with Agent`** — Student Agent will automatically sort them into the right workspaces as tasks and mark the notes processed.
+- **📖 Project Wiki:** On **`🏠 Overview`**, click **`Open details →`** on any **Project** workspace → open the **`📖 Project Wiki & Handoff`** tab to inspect the latest *Blockers* and *Technical Decisions*, and read or edit `PROJECT_CONTEXT.md` directly.
+
+---
+
+## 5. Google Calendar & Fixing 7-Day OAuth Token Expiration
+
+On **`📅 Schedule & Calendar`**, view upcoming schedules for **7 / 14 / 30 days** and toggle **Include Google Calendar events**. External events appear as *School / Personal* and are automatically avoided when Student Agent searches for free slots.
+
+### Publish Your OAuth App to Prevent 7-Day Token Expiry
+Google Cloud apps in **Testing** mode expire `token.json` every 7 days. To make your token refresh automatically (still **100% free**, no Google verification required for personal use):
+
+1. Open **Google Cloud Console** and select your project.
+2. Go to **Google Auth Platform → Audience** *(or **APIs & Services → OAuth consent screen**)*.
+3. Under **Publishing status**, click **`PUBLISH APP`** and confirm switching to **`In production`**.
+4. Delete your old local token and re-authorize once:
    ```bat
    del data\secrets\token.json
+   python -c "from src.services.calendar_service import _get_google_calendar_service; _get_google_calendar_service(); print('OK')"
+   ```
+
 ---
 
-## 6. Bộ công cụ mở rộng phong cách Notion (M7)
+## 6. Ecosystem Role Division (Maximizing Workbench + Paid AI Tools)
 
-- **🔍 Tìm kiếm toàn cục (Global Search):** Gõ từ khóa bất kỳ vào ô tìm kiếm ở đầu Sidebar rồi bấm **Tìm kiếm** để quét xuyên suốt *Công việc*, *Ghi chú nhanh*, *Ghi chú môn học (`confirmed_notes/`)* và *Lịch sử Handoff*.
-- **📝 Ghi chú nhanh (Quick Capture):** Mở mục **Ghi chú nhanh** ở Sidebar để lưu nhanh ý tưởng hoặc việc vặt. Khi rảnh, bấm **`🤖 Nhờ Agent phân loại`** — hệ thống tự chuyển sang Student Agent để bóc tách các ghi chú thành task vào đúng workspace và dọn sạch hộp thư ghi chú.
-- **📖 Project Wiki (Đồ án):** Tại trang **🏠 Tổng quan**, bấm **`Mở chi tiết →`** trên thẻ của một Đồ án → chuyển sang tab **`📖 Project Wiki & Handoff`** để xem *Blockers*, *Quyết định kỹ thuật* từ Handoff gần nhất và đọc/sửa trực tiếp file `PROJECT_CONTEXT.md` (đồng bộ thẳng với Google Antigravity).
+Because the Workbench runs on the **Free Tier Gemini API** (which prioritizes speed and often falls back to `3.5-flash-lite`), do **not** force it to handle heavy textbook reasoning or large multi-file coding. Instead, pair it with your broader AI ecosystem:
+
+| Tool | Best Used For | Avoid Using For |
+| :--- | :--- | :--- |
+| **Personal AI Workbench** *(Local)* | **Command center & long-term memory:** Workspaces, Kanban, Quick Capture, Google Calendar scheduling, `confirmed_notes/`, and Project Wiki. | Deep theoretical tutoring, hard problem solving, or large-scale code refactoring. |
+| **Gemini App (AI Pro / Chat & Task Mode)** | **Deep reasoning & drafting:** Complex engineering exercises, system architecture design, and Task Mode workflows connected to Google Docs/Drive/Slides. | Tracking scattered daily tasks across multiple courses. |
+| **Gemini Notebook (NotebookLM Pro)** | **Heavy textbooks & exam prep:** Uploading large PDF textbooks, listening to interactive Audio Overviews, generating flashcards and quizzes. | Calendar scheduling or local project file management. |
+| **Google Antigravity** *(Coding Agent)* | **Hands-on project coding:** Multi-file editing, running terminal tests, browser testing, and maintaining `PROJECT_CONTEXT.md`. | Non-coding theory subjects or personal calendar management. |
+
+> **Tip for `Subject Agent`:** Treat it as your **local librarian**. Learn complex topics deeply using high-tier models or NotebookLM, then ask Subject Agent to archive your finalized summary into `confirmed_notes/` and update your chapter mastery table so everything stays searchable offline.
+
+---
+
+## 7. Bridging Coding Projects (Google Antigravity ↔ Project Wiki)
+
+For any coding project stored locally on your machine (e.g., `<your-project-dir>`):
+
+1. **Link Project Path:** In Workbench → **`🏠 Overview`** → open your project → **`📖 Project Wiki & Handoff`** → paste `<your-project-dir>` and save.
+2. **Start a Coding Session (Antigravity):** Open `<your-project-dir>` in Antigravity. Use `/plan` and reference `PROJECT_CONTEXT.md` so the coding agent reads your architecture and rules before editing files.
+3. **End a Coding Session (Handoff to Workbench):**
+   - Ask the coding agent to update `PROJECT_CONTEXT.md` with new technical decisions and export a handoff JSON report to `handoff/latest_update.json`.
+   - Copy or export the JSON file into `<project-root>\data\handoff\inbox\` (e.g., via `python handoff\export_handoff.py`).
+   - Open Workbench → **`✅ Tasks & Handoff`** → click **`Import`** to sync progress, blockers, decisions, and follow-up tasks in one click.

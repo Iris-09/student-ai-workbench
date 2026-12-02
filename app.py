@@ -348,7 +348,7 @@ if active_page == "search":
     )
 
     if not query:
-        rrender_callout(tr("search_empty_hint"), variant="muted")
+        render_callout(tr("search_empty_hint"), variant="muted")
     else:
         res = search_service.global_search(query)
         total_hits = sum(len(v) for v in res.values())
