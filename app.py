@@ -1,5 +1,9 @@
 from __future__ import annotations
 
+import os
+import threading
+from datetime import datetime, timedelta
+
 from datetime import datetime, timedelta
 
 import streamlit as st
@@ -37,7 +41,15 @@ st.set_page_config(
     layout="wide",
 )
 
-apply_notion_theme()
+if "ui_theme_mode" not in st.session_state:
+    st.session_state["ui_theme_mode"] = "dark"
+if "ui_font_mode" not in st.session_state:
+    st.session_state["ui_font_mode"] = "mono"
+
+apply_notion_theme(
+    theme_mode=st.session_state["ui_theme_mode"],
+    font_mode=st.session_state["ui_font_mode"],
+)
 run_migrations()
 
 QUICK_PROMPTS = {
@@ -138,31 +150,41 @@ quick_notes = quick_note_service.list_quick_notes(status="inbox")
 # SIDEBAR: GLOBAL SEARCH + NAVIGATION + QUICK CAPTURE
 # ==============================================================================
 with st.sidebar:
-    st.markdown(
-        f"""
-        <div style="padding: 0.25rem 0.5rem 0.45rem 0.5rem;">
-            <div style="font-size:1.05rem;font-weight:700;color:#37352F;">🎓 AI Workbench</div>
-            <div style="font-size:0.78rem;color:#9B9A97;margin-top:2px;">
-                {now_dt.strftime('%d/%m/%Y · %H:%M')}
+    b_left, b_right = st.columns([3.8, 1])
+    with b_left:
+        st.markdown(
+            f"""
+            <div style="padding: 0.15rem 0.25rem 0.45rem 0.25rem;">
+                <div class="sidebar-brand-title">🎓 AI Workbench</div>
+                <div class="sidebar-brand-sub">{now_dt.strftime('%d/%m/%Y · %H:%M')}</div>
             </div>
-        </div>
-        """,
-        unsafe_allow_html=True,
-    )
-
-    # 1. GLOBAL SEARCH (Tim kiem toan cuc)
-    with st.form("sidebar_global_search", clear_on_submit=False):
-        q_input = st.text_input(
-            "Tìm kiếm toàn cục",
-            value=st.session_state.get("active_search_query", ""),
-            placeholder="🔍 Tìm task, ghi chú, handoff...",
-            label_visibility="collapsed",
+            """,
+            unsafe_allow_html=True,
         )
-        if st.form_submit_button("Tìm kiếm", use_container_width=True):
-            if q_input.strip():
-                st.session_state["active_search_query"] = q_input.strip()
-                st.session_state["active_page"] = "search"
-                st.rerun()
+    with b_right:
+        is_dark = st.session_state["ui_theme_mode"] == "dark"
+        if st.button(
+            "☀️" if is_dark else "🌙",
+            key="toggle_theme_btn",
+            help="Đổi giao diện Sáng / Tối",
+        ):
+            st.session_state["ui_theme_mode"] = "light" if is_dark else "dark"
+            st.rerun()
+
+# 1. GLOBAL SEARCH (Go xong bam Enter la tim ngay, khong khung form thua)
+    def _on_sidebar_search() -> None:
+        q = st.session_state.get("sidebar_search_box", "").strip()
+        if q:
+            st.session_state["active_search_query"] = q
+            st.session_state["active_page"] = "search"
+
+    st.text_input(
+        "Tìm kiếm toàn cục",
+        placeholder="🔍 Tìm kiếm... (Enter)",
+        label_visibility="collapsed",
+        key="sidebar_search_box",
+        on_change=_on_sidebar_search,
+    )
 
     inbox_suffix = f"  ({len(inbox_files)})" if inbox_files else ""
     nav_items = [
@@ -239,13 +261,31 @@ with st.sidebar:
     )
     st.caption(cal_dot)
 
-    with st.expander("⚙️ Cấu hình & Hệ thống", expanded=False):
+with st.expander("⚙️ Cấu hình & Hệ thống", expanded=False):
+        font_choice = st.radio(
+            "Kiểu chữ (Font):",
+            options=["mono", "sans"],
+            index=0 if st.session_state["ui_font_mode"] == "mono" else 1,
+            format_func=lambda x: "Notion Mono" if x == "mono" else "Notion Sans",
+            horizontal=True,
+            key="font_mode_selector",
+        )
+        if font_choice != st.session_state["ui_font_mode"]:
+            st.session_state["ui_font_mode"] = font_choice
+            st.rerun()
+
         st.caption(f"**Student Agent:** `{STUDENT_AGENT_MODEL}`")
         st.caption(f"**Subject Agent:** `{' → '.join(MODEL_FALLBACK_CHAIN)}`")
         st.caption(f"**Workspaces:** {len(workspaces)} đang hoạt động")
         st.caption(f"**Handoff Inbox:** {len(inbox_files)} file chờ")
+
         if st.button("🔄 Làm mới dữ liệu", key="sidebar_refresh", use_container_width=True):
             st.rerun()
+
+        if st.button("🛑 Tắt Server", key="sidebar_shutdown", use_container_width=True):
+            st.warning("Đang tắt server... Bạn có thể đóng cửa sổ này.")
+            threading.Timer(0.6, os._exit, args=[0]).start()
+            st.stop()
 
 active_page = st.session_state["active_page"]
 
