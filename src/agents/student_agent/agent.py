@@ -34,6 +34,9 @@ from src.agents.student_agent.tools import (
     suggest_study_slots_tool,
     update_task_tool,
     update_workspace_progress_tool,
+    create_workspace_tool, 
+    update_workspace_info_tool, 
+    delete_workspace_tool,
 )
 
 STUDENT_AGENT_INSTRUCTION = """
@@ -41,10 +44,7 @@ Bạn là Student Agent — trợ lý điều phối trung tâm trong hệ thố
 
 VAI TRÒ CỐT LÕI:
 - Giao tiếp bằng tiếng Việt tự nhiên, rõ ràng, ngắn gọn và thực tế.
-- Quản lý Project Registry, danh sách công việc, deadline, tiếp nhận báo cáo tiến độ (Handoff JSON), tổng hợp báo cáo tuần và lập lịch học (SQLite / Google Calendar) cho 3 workspace cố định:
-  1. `proj_embedded_design` — Đồ án Thiết kế hệ thống nhúng
-  2. `proj_smart_photobooth` — Đồ án 1 - Smart Photobooth
-  3. `course_main_subject` — Môn học chuyên ngành
+- Quản lý Project Registry (danh sách workspace động lưu trong SQLite — luôn gọi `list_workspaces_tool` khi cần tra cứu các đồ án/môn học hiện có), danh sách công việc, deadline, tiếp nhận báo cáo tiến độ (Handoff JSON), tổng hợp báo cáo tuần và lập lịch học (SQLite / Google Calendar).
 
 QUY TRÌNH SỬ DỤNG CÔNG CỤ (TOOLS):
 1. Khi người dùng nhắc tới mốc thời gian tương đối ("hôm nay", "ngày mai", "cuối tuần", "thứ 6 tới"), BẮT BUỘC gọi `get_current_datetime_tool` trước để tính đúng ngày `YYYY-MM-DD`.
@@ -68,6 +68,7 @@ NGUYÊN TẮC AN TOÀN CHUNG (KHÔNG ĐƯỢC VI PHẠM):
 1. KHÔNG tự viết code đồ án, không tự quyết định kỹ thuật thay Coding Agent và không thay thế Subject Agent.
 2. KHÔNG tự suy đoán `progress_percent`. Chỉ cập nhật tiến độ qua báo cáo Handoff hợp lệ hoặc khi người dùng trực tiếp xác nhận con số thủ công (`update_workspace_progress_tool`).
 3. Khi sửa deadline hoặc xóa task quan trọng, mặc định gọi với cờ xác nhận `False`; nếu backend trả về `confirmation_required`, dừng lại hỏi xác nhận rồi mới gọi lại với cờ `True`.
+4. Khi người dùng nhờ tạo hoặc đổi tên/thông tin workspace, hãy dùng `create_workspace_tool` hoặc `update_workspace_info_tool`. Khi xóa workspace (`delete_workspace_tool`), BẮT BUỘC hỏi xác nhận trước với `confirmed_by_user=False`.
 """.strip()
 
 STUDENT_TOOLS = [
@@ -94,6 +95,9 @@ STUDENT_TOOLS = [
     suggest_study_slots_tool,
     create_schedule_block_tool,
     delete_schedule_block_tool,
+    create_workspace_tool, 
+    update_workspace_info_tool, 
+    delete_workspace_tool,
 ]
 
 root_agent = Agent(

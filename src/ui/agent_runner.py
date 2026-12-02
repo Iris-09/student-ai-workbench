@@ -1,7 +1,6 @@
 from __future__ import annotations
 
 import asyncio
-import uuid
 from typing import Any
 
 from google.adk.runners import Runner
@@ -26,7 +25,7 @@ AGENT_REGISTRY = {
 
 
 class WorkbenchAgentClient:
-    """Quan ly ADK Runner va phien chat cho giao dien Streamlit Dashboard."""
+    """Quan ly ADK Runner va dong bo phien chat voi lich su SQLite."""
 
     def __init__(self, agent_key: str) -> None:
         if agent_key not in AGENT_REGISTRY:
@@ -41,39 +40,65 @@ class WorkbenchAgentClient:
             app_name=self.app_name,
             session_service=self.session_service,
         )
-        self.session_id = self._create_new_session()
+        self._initialized_sessions: set[str] = set()
 
-    def _create_new_session(self) -> str:
-        new_id = f"ui_{self.agent_key}_{uuid.uuid4().hex[:8]}"
-        asyncio.run(
-            self.session_service.create_session(
+    def _build_restored_prompt(
+        self,
+        user_text: str,
+        prior_messages: list[dict[str, Any]],
+    ) -> str:
+        """Nap lai tom tat 6 tin nhan gan nhat khi mo lai phien cu sau khi khoi dong lai app."""
+        if not prior_messages:
+            return user_text
+        recent = prior_messages[-6:]
+        lines = [
+            "[Ngữ cảnh hội thoại trước đó trong cùng phiên chat này để bạn tiếp nối tự nhiên:]"
+        ]
+        for m in recent:
+            who = "Người dùng" if m.get("role") == "user" else "Trợ lý"
+            snippet = (m.get("content") or "").strip()
+            if len(snippet) > 500:
+                snippet = snippet[:500] + "..."
+            lines.append(f"- {who}: {snippet}")
+        lines.append("\n[Tin nhắn mới nhất của người dùng:]\n" + user_text)
+        return "\n".join(lines)
+
+    def send_message(
+        self,
+        session_id: str,
+        user_text: str,
+        prior_messages: list[dict[str, Any]] | None = None,
+    ) -> dict[str, Any]:
+        """Gui tin nhan den Agent theo dung session_id va tra ve phan hoi + danh sach tool."""
+        return asyncio.run(self._send_async(session_id, user_text, prior_messages or []))
+
+    async def _send_async(
+        self,
+        session_id: str,
+        user_text: str,
+        prior_messages: list[dict[str, Any]],
+    ) -> dict[str, Any]:
+        text_to_send = user_text
+        if session_id not in self._initialized_sessions:
+            await self.session_service.create_session(
                 app_name=self.app_name,
                 user_id=self.user_id,
-                session_id=new_id,
+                session_id=session_id,
             )
-        )
-        return new_id
+            self._initialized_sessions.add(session_id)
+            if prior_messages:
+                text_to_send = self._build_restored_prompt(user_text, prior_messages)
 
-    def reset_session(self) -> str:
-        """Tao phien tro chuyen moi hoan toan doc lap."""
-        self.session_id = self._create_new_session()
-        return self.session_id
-
-    def send_message(self, user_text: str) -> dict[str, Any]:
-        """Gui tin nhan den Agent va tra ve phan hoi kem danh sach tool da goi."""
-        return asyncio.run(self._send_async(user_text))
-
-    async def _send_async(self, user_text: str) -> dict[str, Any]:
         content = types.Content(
             role="user",
-            parts=[types.Part.from_text(text=user_text)],
+            parts=[types.Part.from_text(text=text_to_send)],
         )
         final_chunks: list[str] = []
         called_tools: list[str] = []
 
         async for event in self.runner.run_async(
             user_id=self.user_id,
-            session_id=self.session_id,
+            session_id=session_id,
             new_message=content,
         ):
             if event.content and event.content.parts:

@@ -1,4 +1,4 @@
-from src.services import calendar_service, task_service, workspace_service
+from src.services import calendar_service, task_service, workspace_admin_service, workspace_service
 from datetime import datetime
 from typing import Any, Optional
 
@@ -521,6 +521,96 @@ def delete_schedule_block_tool(
             block_id=block_id,
             confirmed_by_user=confirmed_by_user,
         )
+        return {"status": "ok", "data": deleted}
+    except Exception as exc:
+        return _format_error(exc)
+
+    # ==============================================================================
+# M6.5: WORKSPACE CRUD TOOLS (DONG BO 2 CHIEU VOI DASHBOARD)
+# ==============================================================================
+
+
+def create_workspace_tool(
+    name: str,
+    workspace_type: str = "subject",
+    course_code: str = "",
+    semester: str = "",
+    description: str = "",
+    custom_id: str = "",
+) -> dict[str, Any]:
+    """Tạo một workspace mới (đồ án hoặc môn học) trong Project Registry và tự tạo thư mục nếu là môn học.
+
+    Args:
+        name: Tên hiển thị của đồ án hoặc môn học (vd: 'Thiết bị và Mạch điện tử').
+        workspace_type: Loại workspace, chỉ nhận 'subject' (môn học) hoặc 'project' (đồ án).
+        course_code: Mã môn học nếu là môn học (vd: 'CE124', tùy chọn).
+        semester: Học kỳ (vd: 'HK1 2026-2027', tùy chọn).
+        description: Mô tả ngắn về workspace (tùy chọn).
+        custom_id: Mã workspace_id tùy chọn (để trống hệ thống sẽ tự sinh từ tên).
+    """
+    try:
+        created = workspace_admin_service.create_workspace(
+            name=name,
+            ws_type=workspace_type,
+            course_code=course_code,
+            semester=semester,
+            description=description,
+            custom_id=custom_id,
+        )
+        return {"status": "ok", "data": created}
+    except Exception as exc:
+        return _format_error(exc)
+
+
+def update_workspace_info_tool(
+    workspace_id: str,
+    name: Optional[str] = None,
+    description: Optional[str] = None,
+    course_code: Optional[str] = None,
+    semester: Optional[str] = None,
+) -> dict[str, Any]:
+    """Cập nhật tên, mô tả, mã môn hoặc học kỳ của một workspace hiện có.
+
+    Args:
+        workspace_id: Mã workspace cần cập nhật.
+        name: Tên mới (tùy chọn).
+        description: Mô tả mới (tùy chọn).
+        course_code: Mã môn mới nếu là môn học (tùy chọn).
+        semester: Học kỳ mới nếu là môn học (tùy chọn).
+    """
+    try:
+        updated = workspace_admin_service.update_workspace_info(
+            workspace_id=workspace_id,
+            name=name,
+            description=description,
+            course_code=course_code,
+            semester=semester,
+        )
+        return {"status": "ok", "data": updated}
+    except Exception as exc:
+        return _format_error(exc)
+
+
+def delete_workspace_tool(
+    workspace_id: str,
+    confirmed_by_user: bool = False,
+) -> dict[str, Any]:
+    """Xóa một workspace khỏi Project Registry SQLite (chỉ gọi với confirmed_by_user=True SAU KHI người dùng xác nhận).
+
+    Args:
+        workspace_id: Mã workspace cần xóa.
+        confirmed_by_user: Phải để False ở lần gọi đầu; chỉ đặt True sau khi người dùng xác nhận đồng ý xóa.
+    """
+    if not confirmed_by_user:
+        return {
+            "status": "confirmation_required",
+            "message": (
+                f"Cần người dùng xác nhận trước khi xóa workspace '{workspace_id}' "
+                "(sẽ xóa các task và lịch liên quan trong SQLite, giữ nguyên file trên ổ cứng)."
+            ),
+        }
+    try:
+        deleted = workspace_admin_service.delete_workspace(workspace_id)
         return {"status": "ok", "data": deleted}
     except Exception as exc:
         return _format_error(exc)
