@@ -144,6 +144,24 @@ def apply_notion_theme(theme_mode: str = "dark", font_mode: str = "mono") -> Non
             font-family: {primary_font} !important;
         }}
         [data-testid="stCaptionContainer"],
+        /* Dong bo khung thong bao (st.success / st.error / st.warning / st.info) theo Dark/Light */
+        [data-testid="stAlert"],
+        [data-testid="stAlertContainer"] {{
+            background-color: {c['bg_card']} !important;
+            border: 1px solid {c['border']} !important;
+            border-radius: 8px !important;
+            color: {c['text_main']} !important;
+        }}
+        [data-testid="stAlert"] p,
+        [data-testid="stAlert"] span,
+        [data-testid="stAlert"] div,
+        [data-testid="stAlertContainer"] p {{
+            color: {c['text_main']} !important;
+        }}
+        [data-testid="stAlert"] strong,
+        [data-testid="stAlert"] b {{
+            color: {c['text_strong']} !important;
+        }}
         [data-testid="stCaptionContainer"] p {{
             color: {c['text_muted']} !important;
         }}

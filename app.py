@@ -6,6 +6,11 @@ from datetime import datetime, timedelta
 
 import streamlit as st
 
+try:
+    from streamlit_calendar import calendar as st_calendar
+except ImportError:
+    st_calendar = None
+
 from src.config import (
     APP_LANGUAGE,
     APP_TZ,
@@ -16,8 +21,10 @@ from src.config import (
 from src.db.migrate import run_migrations
 from src.handoff import handoff_service
 from src.services import (
+    calendar_category_service,
     calendar_service,
     chat_service,
+    gmail_service,
     project_wiki_service,
     quick_note_service,
     search_service,
@@ -27,7 +34,11 @@ from src.services import (
     workspace_service,
 )
 from src.ui.agent_runner import AGENT_REGISTRY, WorkbenchAgentClient
-from src.ui.i18n import t as _t
+import importlib
+from src.ui import i18n as _i18n_mod
+
+importlib.reload(_i18n_mod)
+_t = _i18n_mod.t
 from src.ui.styles import (
     STATUS_LABELS,
     apply_notion_theme,
@@ -69,7 +80,7 @@ QUICK_PROMPTS = {
         "student_agent": [
             "Cho tôi xem khoảng giờ trống ngày mai",
             "Tổng quan các workspace và deadline tuần này",
-            "Tạo workspace môn học 'Mạch điện tử' mã CE124",
+            "Tạo workspace môn học 'Tiếng Anh học thuật'",
         ],
         "subject_agent": [
             "Liệt kê các tài liệu hiện có trong môn học",
@@ -81,7 +92,7 @@ QUICK_PROMPTS = {
         "student_agent": [
             "Show my free time slots tomorrow",
             "Overview of my workspaces and deadlines this week",
-            "Create a subject workspace 'Digital Logic' code CS201",
+            "Create a subject workspace 'Academic Writing'",
         ],
         "subject_agent": [
             "List all available source documents in this subject",
@@ -156,7 +167,7 @@ def _render_deadline_rows(tasks: list[dict], ws_name_map: dict[str, str], prefix
                 f'<div class="deadline-item-sub">'
                 f'{priority_badge_html(t.get("priority", "medium"))}'
                 f'{badge_html(ws_label, "tag-ws")}'
-                f'  ·  📅 {t.get("deadline") or "Không hạn"}'
+                f'  ·  📅 {t.get("deadline") or "—"}'
                 f'</div>',
                 unsafe_allow_html=True,
             )
@@ -174,6 +185,7 @@ _init_state()
 
 now_dt = datetime.now(APP_TZ)
 cal_status = calendar_service.get_calendar_connection_status()
+gmail_status = gmail_service.get_gmail_connection_status()
 inbox_files = handoff_service.list_inbox_files()
 workspaces = workspace_service.list_workspaces()
 ws_name_map = {w["id"]: w["name"] for w in workspaces}
@@ -213,7 +225,7 @@ with st.sidebar:
             st.session_state["active_page"] = "search"
 
     st.text_input(
-        "Tìm kiếm toàn cục",
+        "Global Search",
         placeholder=tr("search_placeholder"),
         label_visibility="collapsed",
         key="sidebar_search_box",
@@ -250,7 +262,7 @@ with st.sidebar:
     with st.expander(qn_title, expanded=bool(quick_notes)):
         with st.form("quick_capture_form", clear_on_submit=True):
             new_note_text = st.text_input(
-                "Ghi nhanh ý tưởng / việc vặt:",
+                "Quick Note:",
                 placeholder=tr("quick_note_placeholder"),
                 label_visibility="collapsed",
             )
@@ -289,14 +301,42 @@ with st.sidebar:
     st.divider()
 
     cal_dot = tr("cal_ready") if cal_status["google_token_authorized"] else tr("cal_local")
-    st.caption(cal_dot)
+    acc_cnt = gmail_status.get("account_count", 0)
+    gmail_dot = (
+        f"{tr('gmail_ready')} ({acc_cnt})"
+        if gmail_status["gmail_token_authorized"]
+        else tr("gmail_off")
+    )
+    st.markdown(
+        f'<div style="font-size:0.76rem;opacity:0.8;padding:0.05rem 0.25rem 0.45rem 0.25rem;'
+        f'display:flex;align-items:center;gap:8px;flex-wrap:wrap;">'
+        f'<span>{cal_dot}</span><span>·</span><span>{gmail_dot}</span>'
+        f'</div>',
+        unsafe_allow_html=True,
+    )
 
     with st.expander(tr("settings_title"), expanded=False):
+        s_bg = "rgba(255,255,255,0.03)" if is_dark else "rgba(55,53,47,0.035)"
+        s_border = "rgba(255,255,255,0.08)" if is_dark else "rgba(55,53,47,0.10)"
+        s_muted = "#8E8D8A" if is_dark else "#787774"
+        s_text = "#D4D4D4" if is_dark else "#37352F"
+        s_pill_bg = "rgba(255,255,255,0.08)" if is_dark else "rgba(55,53,47,0.08)"
+
+        def _sec_lbl(text: str, top_margin: str = "0.2rem") -> None:
+            st.markdown(
+                f'<div style="font-size:0.68rem;font-weight:600;letter-spacing:0.06em;'
+                f'text-transform:uppercase;color:{s_muted};margin:{top_margin} 0 0.35rem 0;">'
+                f'{text}</div>',
+                unsafe_allow_html=True,
+            )
+
+        # 1. Giao dien (Ngon ngu & Font)
+        _sec_lbl(tr("settings_sec_appearance"), top_margin="0.05rem")
         lang_choice = st.radio(
             tr("lang_label"),
             options=["vi", "en"],
             index=0 if st.session_state["ui_lang"] == "vi" else 1,
-            format_func=lambda x: "🇻🇳 Tiếng Việt" if x == "vi" else "🇬🇧 English",
+            format_func=lambda x: "Tiếng Việt" if x == "vi" else "English",
             horizontal=True,
             key="lang_mode_selector",
         )
@@ -308,7 +348,7 @@ with st.sidebar:
             tr("font_label"),
             options=["mono", "sans"],
             index=0 if st.session_state["ui_font_mode"] == "mono" else 1,
-            format_func=lambda x: "Notion Mono" if x == "mono" else "Notion Sans",
+            format_func=lambda x: "Mono" if x == "mono" else "Sans",
             horizontal=True,
             key="font_mode_selector",
         )
@@ -316,18 +356,101 @@ with st.sidebar:
             st.session_state["ui_font_mode"] = font_choice
             st.rerun()
 
-        st.caption(f"**Student Agent:** `{STUDENT_AGENT_MODEL}`")
-        st.caption(f"**Subject Agent:** `{' → '.join(MODEL_FALLBACK_CHAIN)}`")
-        st.caption(f"**Workspaces:** {len(workspaces)}")
-        st.caption(f"**Handoff Inbox:** {len(inbox_files)}")
+        # 2. The thong so he thong gon 1 khoi kieu Notion
+        _sec_lbl(tr("settings_sec_system"), top_margin="0.65rem")
+        fallback_short = " → ".join(m.replace("gemini-", "") for m in MODEL_FALLBACK_CHAIN)
+        student_short = STUDENT_AGENT_MODEL.replace("gemini-", "")
+        st.markdown(
+            f"""
+            <div style="background:{s_bg};border:1px solid {s_border};border-radius:8px;
+                        padding:0.55rem 0.65rem;font-size:0.74rem;line-height:1.65;color:{s_text};">
+                <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;">
+                    <span style="color:{s_muted};">Student</span>
+                    <span style="background:{s_pill_bg};padding:1px 6px;border-radius:4px;font-size:0.7rem;">{student_short}</span>
+                </div>
+                <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:6px;margin-top:4px;">
+                    <span style="color:{s_muted};white-space:nowrap;">Subject</span>
+                    <span style="background:{s_pill_bg};padding:1px 6px;border-radius:4px;font-size:0.68rem;text-align:right;">{fallback_short}</span>
+                </div>
+                <div style="display:flex;justify-content:space-between;margin-top:6px;padding-top:5px;border-top:1px solid {s_border};">
+                    <span style="color:{s_muted};">Workspaces</span>
+                    <span style="font-weight:600;">{len(workspaces)}</span>
+                </div>
+                <div style="display:flex;justify-content:space-between;">
+                    <span style="color:{s_muted};">Handoff Inbox</span>
+                    <span style="font-weight:600;">{len(inbox_files)}</span>
+                </div>
+            </div>
+            """,
+            unsafe_allow_html=True,
+        )
 
-        if st.button(tr("refresh_btn"), key="sidebar_refresh", use_container_width=True):
-            st.rerun()
+        # 3. Tai khoan Gmail (Da tai khoan)
+        _sec_lbl(tr("gmail_accounts_title"), top_margin="0.75rem")
+        connected_accs = gmail_status.get("accounts") or []
+        if connected_accs:
+            for acc in connected_accs:
+                ga1, ga2 = st.columns([4.4, 1])
+                email_sub = (
+                    f'<div style="font-size:0.68rem;color:{s_muted};overflow:hidden;'
+                    f'text-overflow:ellipsis;white-space:nowrap;">{acc["email"]}</div>'
+                    if acc.get("email")
+                    else ""
+                )
+                ga1.markdown(
+                    f'<div style="background:{s_bg};border:1px solid {s_border};border-radius:6px;'
+                    f'padding:0.32rem 0.5rem;margin-bottom:0.25rem;line-height:1.3;">'
+                    f'<div style="font-size:0.74rem;font-weight:600;color:{s_text};">● {acc["label"]}</div>'
+                    f'{email_sub}</div>',
+                    unsafe_allow_html=True,
+                )
+                if ga2.button("✕", key=f"disc_gmail_{acc['id']}", use_container_width=True):
+                    gmail_service.disconnect_gmail_account(acc["id"])
+                    st.rerun()
+        else:
+            st.markdown(
+                f'<div style="font-size:0.73rem;color:{s_muted};margin-bottom:0.35rem;">'
+                f'{tr("gmail_none_connected")}</div>',
+                unsafe_allow_html=True,
+            )
 
-        if st.button(tr("shutdown_btn"), key="sidebar_shutdown", use_container_width=True):
-            st.warning(tr("shutdown_msg"))
-            threading.Timer(0.6, os._exit, args=[0]).start()
-            st.stop()
+        if gmail_status["google_credentials_found"]:
+            new_g_label = st.text_input(
+                "Gmail Label",
+                placeholder=tr("gmail_acc_label_ph"),
+                label_visibility="collapsed",
+                key="new_gmail_acc_label",
+            )
+            if st.button(tr("gmail_add_btn"), key="btn_connect_more_gmail", use_container_width=True):
+                try:
+                    added = gmail_service.connect_gmail_account(new_g_label)
+                    st.success(f"{tr('gmail_connected_ok')}: {added['label']} ({added.get('email', '')})")
+                    st.rerun()
+                except Exception as exc:
+                    st.error(str(exc))
+            st.markdown(
+                f'<div style="font-size:0.69rem;color:{s_muted};line-height:1.35;margin-top:0.25rem;">'
+                f'{tr("gmail_school_tip")}</div>',
+                unsafe_allow_html=True,
+            )
+        else:
+            st.markdown(
+                f'<div style="font-size:0.71rem;color:{s_muted};line-height:1.35;">'
+                f'{tr("gmail_no_creds")}</div>',
+                unsafe_allow_html=True,
+            )
+
+        # 4. 2 nut he thong xep ngang gon gang
+        st.markdown(f'<div style="height:0.55rem;"></div>', unsafe_allow_html=True)
+        sys_c1, sys_c2 = st.columns(2, gap="small")
+        with sys_c1:
+            if st.button(tr("refresh_short"), key="sidebar_refresh", use_container_width=True):
+                st.rerun()
+        with sys_c2:
+            if st.button(tr("shutdown_short"), key="sidebar_shutdown", use_container_width=True):
+                st.warning(tr("shutdown_msg"))
+                threading.Timer(0.6, os._exit, args=[0]).start()
+                st.stop()
 
 active_page = st.session_state["active_page"]
 
@@ -394,7 +517,7 @@ if active_page == "search":
                         st.caption(hf["snippet"])
 
 # ==============================================================================
-# PAGE 1: TONG QUAN (HOME + CAROUSEL + CHI TIET WORKSPACE & PROJECT WIKI)
+# PAGE 1: TONG QUAN (HOME + BRIEFING + CAROUSEL + WORKSPACE & PROJECT WIKI)
 # ==============================================================================
 elif active_page == "overview":
     selected_ws_id = st.session_state.get("selected_workspace_id")
@@ -587,6 +710,63 @@ elif active_page == "overview":
             subtitle=tr("overview_sub"),
         )
 
+        # Thanh hanh dong nhanh AI Agent (Morning Briefing & Gmail Triage)
+        act_c1, act_c2, _ = st.columns([1.25, 1.15, 3.6])
+        with act_c1:
+            if st.button(
+                tr("briefing_btn"),
+                key="btn_daily_briefing",
+                help=tr("briefing_help"),
+                use_container_width=True,
+            ):
+                today_iso = now_dt.strftime("%Y-%m-%d")
+                if cur_lang == "vi":
+                    brief_prompt = (
+                        f"Hãy tạo Bản tin nhanh hôm nay ({today_iso}) thật ngắn gọn (tối đa 5–7 gạch đầu dòng): "
+                        "1) Lịch hôm nay (kiểm tra cả Google Calendar nếu có), "
+                        "2) Công việc quá hạn và deadline trong 3 ngày tới, "
+                        "3) Các email thực sự quan trọng trong hộp thư Chính 48 giờ qua (nếu Gmail đã kết nối, tự bỏ qua quảng cáo/thông báo rác). "
+                        "Cuối bản tin, nếu phát hiện deadline hoặc lịch hẹn mới từ email, hãy đề xuất hành động cụ thể để tôi xác nhận."
+                    )
+                else:
+                    brief_prompt = (
+                        f"Generate a concise Daily Briefing for today ({today_iso}) in 5–7 bullet points: "
+                        "1) Today's schedule (including Google Calendar if connected), "
+                        "2) Overdue tasks and deadlines due within 3 days, "
+                        "3) Important emails from the Primary inbox over the last 48 hours (if Gmail is connected; skip ads/noise). "
+                        "At the end, if any email contains a new deadline or event, propose concrete tasks/blocks for my confirmation."
+                    )
+                st.session_state["selected_chat_agent"] = "student_agent"
+                st.session_state["pending_chat_prompt"] = brief_prompt
+                st.session_state["active_page"] = "chat"
+                st.rerun()
+
+        with act_c2:
+            gmail_ok = bool(gmail_status["gmail_token_authorized"])
+            if st.button(
+                tr("gmail_triage_btn"),
+                key="btn_gmail_triage",
+                disabled=not gmail_ok,
+                help=tr("gmail_triage_help") if gmail_ok else tr("gmail_need_auth_help"),
+                use_container_width=True,
+            ):
+                if cur_lang == "vi":
+                    triage_prompt = (
+                        "Hãy kiểm tra hộp thư Chính Gmail trong 48 giờ qua, tự lọc bỏ quảng cáo/thông báo rác, "
+                        "đọc chi tiết những email quan trọng và phân loại thành: Cần hành động gấp, Deadline/Lịch hẹn, và Thông tin đáng chú ý. "
+                        "Nếu có hạn chót hoặc lịch mới, hãy đề xuất tạo task/lịch để tôi duyệt."
+                    )
+                else:
+                    triage_prompt = (
+                        "Triage my Primary Gmail inbox from the last 48 hours. Ignore promotional/automated noise, "
+                        "read full details of important messages, and group them into: Urgent / Action Required, Deadlines & Events, and Worth Knowing. "
+                        "Propose any new tasks or calendar blocks for my approval."
+                    )
+                st.session_state["selected_chat_agent"] = "student_agent"
+                st.session_state["pending_chat_prompt"] = triage_prompt
+                st.session_state["active_page"] = "chat"
+                st.rerun()
+
         if inbox_files:
             render_callout(
                 f"📥 <b>{len(inbox_files)}</b> Handoff report(s) waiting in inbox.",
@@ -637,14 +817,14 @@ elif active_page == "overview":
                 st.markdown(f"**{tr('add_ws_btn')}**")
                 with st.form("create_workspace_form", clear_on_submit=True):
                     wc1, wc2 = st.columns([2, 1])
-                    new_ws_name = wc1.text_input("Name *", placeholder="e.g. Digital Signal Processing")
+                    new_ws_name = wc1.text_input("Name *", placeholder="e.g. Academic Writing")
                     new_ws_type = wc2.selectbox(
                         "Type",
                         options=["subject", "project"],
                         format_func=lambda x: f"📚 {tr('type_subject')}" if x == "subject" else f"💻 {tr('type_project')}",
                     )
                     wc3, wc4 = st.columns(2)
-                    new_course_code = wc3.text_input("Course Code", placeholder="e.g. EE301")
+                    new_course_code = wc3.text_input("Course Code", placeholder="e.g. ENG101")
                     new_semester = wc4.text_input("Semester", placeholder="e.g. Fall 2026")
 
                     preview_id = (
@@ -1022,64 +1202,528 @@ elif active_page == "tasks":
                 st.info("No changes.")
 
 # ==============================================================================
-# PAGE 4: LICH HOC & GOOGLE CALENDAR (7 / 14 / 30 NGAY)
+# PAGE 4: LICH HOC & GOOGLE CALENDAR (NOTION CALENDAR + CUSTOM COLOR CATEGORIES)
 # ==============================================================================
 elif active_page == "schedule":
     render_page_header(
-        breadcrumb="AI Workbench / Schedule",
+        breadcrumb=tr("cal_breadcrumb"),
         title=tr("schedule_title"),
         subtitle=tr("schedule_sub"),
     )
 
-    sc_c1, sc_c2 = st.columns([2, 2])
-    with sc_c1:
+    cal_fb = st.session_state.pop("cal_feedback", None)
+    if cal_fb:
+        fb_kind, fb_msg = cal_fb
+        if fb_kind == "success":
+            st.success(fb_msg)
+        else:
+            st.error(fb_msg)
+
+    is_dark_theme = st.session_state["ui_theme_mode"] == "dark"
+    is_mono_font = st.session_state["ui_font_mode"] == "mono"
+
+    categories = calendar_category_service.list_categories()
+    cat_by_id = {c["id"]: c for c in categories}
+    cat_options: list[int | None] = [None] + [c["id"] for c in categories]
+
+    def _fmt_cat_opt(cid: int | None) -> str:
+        if cid is None or cid not in cat_by_id:
+            return tr("cal_cat_none")
+        return f"● {cat_by_id[cid]['name']}"
+
+    # Thanh dieu khien gon 1 hang kieu Notion
+    bar_l, bar_m, bar_r = st.columns([1.8, 2.0, 1.5])
+    with bar_l:
+        cal_view = st.radio(
+            "View:",
+            options=["grid", "table"],
+            format_func=lambda v: tr("cal_view_grid") if v == "grid" else tr("cal_view_table"),
+            horizontal=True,
+            label_visibility="collapsed",
+            key="schedule_view_mode",
+        )
+    with bar_m:
+        include_google = st.checkbox(
+            tr("include_google"),
+            value=bool(cal_status["google_token_authorized"]),
+            disabled=not cal_status["google_token_authorized"],
+        )
+    with bar_r:
+        if cal_view == "grid":
+            if st.button(tr("cal_manage_cats"), key="toggle_cat_mgr", use_container_width=True):
+                st.session_state["show_cat_mgr"] = not st.session_state.get("show_cat_mgr", False)
+                st.rerun()
+
+    # Dai chu thich mau danh muc cua nguoi dung (tu dong cap nhat theo ten & mau da dat)
+    if cal_view == "grid" and categories:
+        legend_fg = "#9B9A97" if is_dark_theme else "#787774"
+        legend_items = "".join(
+            f'<span style="display:inline-flex;align-items:center;gap:5px;">'
+            f'<span style="display:inline-block;width:9px;height:9px;border-radius:3px;'
+            f'background:{c["color_hex"]};"></span>{c["name"]}</span>'
+            for c in categories
+        )
+        st.markdown(
+            f'<div style="display:flex;flex-wrap:wrap;gap:14px;margin:0.15rem 0 0.65rem 0;'
+            f'font-size:0.78rem;color:{legend_fg};">{legend_items}</div>',
+            unsafe_allow_html=True,
+        )
+
+    # Khung quan ly Danh muc mau tuy chon (Them / Doi mau / Doi ten / Xoa)
+    if cal_view == "grid" and st.session_state.get("show_cat_mgr", False):
+        with st.container(border=True):
+            st.markdown(f"**{tr('cal_manage_cats')}**")
+
+            # Them danh muc moi
+            ac1, ac2, ac3 = st.columns([0.55, 3.2, 1.0])
+            new_cat_color = ac1.color_picker(
+                "Color", value="#3B82F6", label_visibility="collapsed", key="new_cat_color"
+            )
+            new_cat_name = ac2.text_input(
+                "Name",
+                placeholder=tr("cal_cat_name_ph"),
+                label_visibility="collapsed",
+                key="new_cat_name",
+            )
+            if ac3.button(tr("cal_cat_add_btn"), type="primary", key="btn_add_cat", use_container_width=True):
+                try:
+                    calendar_category_service.create_category(new_cat_name, new_cat_color)
+                    st.session_state["cal_nonce"] = st.session_state.get("cal_nonce", 0) + 1
+                    st.rerun()
+                except Exception as exc:
+                    st.error(str(exc))
+
+            # Sua / xoa tung danh muc hien co
+            for cat in categories:
+                cid = cat["id"]
+                ec1, ec2, ec3, ec4 = st.columns([0.55, 3.2, 0.5, 0.5])
+                picked_hex = ec1.color_picker(
+                    "Color",
+                    value=cat["color_hex"],
+                    label_visibility="collapsed",
+                    key=f"cat_col_{cid}",
+                )
+                edited_name = ec2.text_input(
+                    "Name",
+                    value=cat["name"],
+                    label_visibility="collapsed",
+                    key=f"cat_name_{cid}",
+                )
+                if ec3.button(tr("cal_cat_save_btn"), key=f"cat_save_{cid}", use_container_width=True):
+                    try:
+                        calendar_category_service.update_category(cid, edited_name, picked_hex)
+                        st.session_state["cal_nonce"] = st.session_state.get("cal_nonce", 0) + 1
+                        st.rerun()
+                    except Exception as exc:
+                        st.error(str(exc))
+                if ec4.button("🗑️", key=f"cat_del_{cid}", use_container_width=True):
+                    calendar_category_service.delete_category(cid)
+                    st.session_state["cal_nonce"] = st.session_state.get("cal_nonce", 0) + 1
+                    st.rerun()
+
+    if cal_view == "grid":
+        if st_calendar is None:
+            render_callout(
+                "Missing <code>streamlit-calendar</code>. Run <code>update.bat</code> or "
+                "<code>pip install streamlit-calendar</code> and restart the app.",
+                variant="warn",
+            )
+        else:
+            # Thanh doi mau nhanh khi nguoi dung bam vao 1 su kien bat ky tren lich
+            picked_ev = st.session_state.get("cal_selected_event")
+            if picked_ev:
+                with st.container(border=True):
+                    sc_info, sc_pick, sc_save, sc_close = st.columns([2.6, 1.8, 1.1, 0.45])
+                    sc_info.markdown(
+                        f"**{tr('cal_selected_event')}:** {picked_ev['title']}<br>"
+                        f"<span style='font-size:0.76rem;opacity:0.75;'>"
+                        f"{_fmt_dt(picked_ev['start'])} → {_fmt_dt(picked_ev['end'])}</span>",
+                        unsafe_allow_html=True,
+                    )
+                    cur_cid = picked_ev.get("category_id")
+                    cur_idx = cat_options.index(cur_cid) if cur_cid in cat_options else 0
+                    chosen_cid = sc_pick.selectbox(
+                        tr("cal_cat_label"),
+                        options=cat_options,
+                        index=cur_idx,
+                        format_func=_fmt_cat_opt,
+                        label_visibility="collapsed",
+                        key=f"pick_ev_cat_{picked_ev['id']}",
+                    )
+                    if sc_save.button(
+                        tr("cal_apply_color"), type="primary", key="btn_apply_ev_cat", use_container_width=True
+                    ):
+                        try:
+                            ev_id = picked_ev["id"]
+                            if ev_id.startswith("wb_"):
+                                calendar_service.assign_category_to_schedule_block(
+                                    int(ev_id[3:]), chosen_cid
+                                )
+                            elif ev_id.startswith("gc_"):
+                                calendar_service.assign_category_to_google_event(
+                                    ev_id[3:], chosen_cid
+                                )
+                            st.session_state.pop("cal_selected_event", None)
+                            st.session_state["cal_feedback"] = (
+                                "success",
+                                f"{tr('cal_color_updated')}: **{picked_ev['title']}**",
+                            )
+                            st.session_state["cal_nonce"] = st.session_state.get("cal_nonce", 0) + 1
+                            st.rerun()
+                        except Exception as exc:
+                            st.error(str(exc))
+                    if sc_close.button("✕", key="btn_close_ev_cat", use_container_width=True):
+                        st.session_state.pop("cal_selected_event", None)
+                        st.rerun()
+
+            # Form tao lich nhanh khi nguoi dung boi den 1 khoang trong tren lich
+            quick_slot = st.session_state.get("cal_quick_slot")
+            if quick_slot:
+                q_start, q_end = quick_slot
+                with st.container(border=True):
+                    st.markdown(
+                        f"**{tr('cal_quick_add_title')}** · `{_fmt_dt(q_start)}` → `{_fmt_dt(q_end)}`"
+                    )
+                    if not workspaces:
+                        st.warning(tr("cal_no_ws_warn"))
+                        if st.button(tr("cal_cancel_btn"), key="cancel_qslot_nows"):
+                            st.session_state.pop("cal_quick_slot", None)
+                            st.rerun()
+                    else:
+                        with st.form("cal_quick_add_form"):
+                            qa1, qa2, qa3 = st.columns([2.0, 1.3, 1.3])
+                            qa_title = qa1.text_input(
+                                "Title",
+                                placeholder=tr("cal_title_placeholder"),
+                                label_visibility="collapsed",
+                            )
+                            qa_ws = qa2.selectbox(
+                                "Workspace",
+                                options=[w["id"] for w in workspaces],
+                                format_func=lambda wid: ws_name_map.get(wid, wid),
+                                label_visibility="collapsed",
+                            )
+                            qa_cat = qa3.selectbox(
+                                tr("cal_cat_label"),
+                                options=cat_options,
+                                format_func=_fmt_cat_opt,
+                                label_visibility="collapsed",
+                            )
+                            qa4, qa5, qa6 = st.columns([2.4, 0.8, 0.8])
+                            qa_sync = qa4.checkbox(
+                                tr("cal_sync_google"),
+                                value=bool(cal_status["google_token_authorized"]),
+                                disabled=not cal_status["google_token_authorized"],
+                            )
+                            save_clicked = qa5.form_submit_button(
+                                tr("cal_create_btn"), type="primary", use_container_width=True
+                            )
+                            cancel_clicked = qa6.form_submit_button(
+                                tr("cal_cancel_btn"), use_container_width=True
+                            )
+
+                            if cancel_clicked:
+                                st.session_state.pop("cal_quick_slot", None)
+                                st.rerun()
+                            elif save_clicked:
+                                if not qa_title.strip():
+                                    st.warning(tr("cal_title_placeholder"))
+                                else:
+                                    try:
+                                        created = calendar_service.create_schedule_block(
+                                            workspace_id=qa_ws,
+                                            title=qa_title.strip(),
+                                            start_time=q_start,
+                                            end_time=q_end,
+                                            category_id=qa_cat,
+                                            sync_to_google=qa_sync,
+                                            confirmed_by_user=True,
+                                        )
+                                        st.session_state.pop("cal_quick_slot", None)
+                                        st.session_state["cal_feedback"] = (
+                                            "success",
+                                            f"{tr('cal_created')}: **{created['title']}** "
+                                            f"({_fmt_dt(created['start_time'])} → {_fmt_dt(created['end_time'])})",
+                                        )
+                                        st.session_state["cal_nonce"] = st.session_state.get("cal_nonce", 0) + 1
+                                        st.rerun()
+                                    except Exception as exc:
+                                        st.error(str(exc))
+
+            grid_start = (now_dt - timedelta(days=14)).strftime("%Y-%m-%d")
+            grid_end = (now_dt + timedelta(days=45)).strftime("%Y-%m-%d")
+
+            try:
+                blocks = calendar_service.list_schedule_blocks(
+                    start_date=grid_start,
+                    end_date=grid_end,
+                    include_google=include_google,
+                )
+            except Exception as exc:
+                st.error(str(exc))
+                blocks = []
+
+            gc_cat_map = calendar_category_service.get_google_event_category_map()
+            ev_meta_map: dict[str, dict] = {}
+            fc_events: list[dict] = []
+
+            for idx, b in enumerate(blocks):
+                is_wb = b.get("source") == "workbench_sqlite" and b.get("id") is not None
+                if is_wb:
+                    ev_id = f"wb_{b['id']}"
+                    ws_label = ws_name_map.get(b["workspace_id"], b["workspace_id"])
+                    display_title = f"{b['title']} · {ws_label}"
+                    cid = b.get("category_id")
+                    default_hex = "#2383E2"
+                    can_edit = True
+                else:
+                    g_id = b.get("google_event_id")
+                    ev_id = f"gc_{g_id}" if g_id else f"ext_{idx}"
+                    display_title = b["title"]
+                    cid = gc_cat_map.get(g_id) if g_id else None
+                    default_hex = "#8E8D8A"
+                    can_edit = bool(g_id)
+
+                base_hex = cat_by_id[cid]["color_hex"] if cid in cat_by_id else default_hex
+                bg_rgba = calendar_category_service.hex_to_rgba(
+                    base_hex, 0.24 if is_dark_theme else 0.16
+                )
+                txt_col = "#F0F0F0" if is_dark_theme else "#1F1E1B"
+
+                ev_meta_map[ev_id] = {
+                    "id": ev_id,
+                    "title": b["title"],
+                    "start": b["start_time"],
+                    "end": b["end_time"],
+                    "category_id": cid,
+                }
+                fc_events.append(
+                    {
+                        "id": ev_id,
+                        "title": display_title,
+                        "start": b["start_time"],
+                        "end": b["end_time"],
+                        "editable": can_edit,
+                        "backgroundColor": bg_rgba,
+                        "borderColor": base_hex,
+                        "textColor": txt_col,
+                    }
+                )
+
+            fc_font = (
+                "'IBM Plex Mono', ui-monospace, SFMono-Regular, monospace"
+                if is_mono_font
+                else "'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif"
+            )
+
+            fc_options = {
+                "locale": "vi" if cur_lang == "vi" else "en",
+                "initialView": "timeGridWeek",
+                "firstDay": 1,
+                "editable": True,
+                "eventStartEditable": True,
+                "eventDurationEditable": True,
+                "selectable": True,
+                "selectMirror": True,
+                "allDaySlot": False,
+                "nowIndicator": True,
+                "expandRows": True,
+                "slotMinTime": "07:00:00",
+                "slotMaxTime": "23:00:00",
+                "slotDuration": "00:30:00",
+                "slotLabelInterval": "01:00:00",
+                "scrollTime": "07:30:00",
+                "height": 610,
+                "slotLabelFormat": {"hour": "2-digit", "minute": "2-digit", "hour12": False},
+                "eventTimeFormat": {"hour": "2-digit", "minute": "2-digit", "hour12": False},
+                "buttonText": {
+                    "today": tr("cal_btn_today"),
+                    "week": tr("cal_btn_week"),
+                    "day": tr("cal_btn_day"),
+                    "month": tr("cal_btn_month"),
+                },
+                "headerToolbar": {
+                    "left": "prev,next today",
+                    "center": "title",
+                    "right": "timeGridWeek,timeGridDay,dayGridMonth",
+                },
+            }
+
+            if is_dark_theme:
+                p_bg, p_hdr, p_fg, p_muted = "#191919", "#202020", "#E3E3E3", "#8E8D8A"
+                p_line, p_minor, p_outer = "rgba(255,255,255,0.07)", "rgba(255,255,255,0.03)", "#2D2D2D"
+                p_today, p_btn_bg, p_btn_hov, p_btn_act = "rgba(35,131,226,0.07)", "transparent", "#2A2A2A", "#2F2F2F"
+                p_scroll = "#3A3A3A"
+            else:
+                p_bg, p_hdr, p_fg, p_muted = "#FFFFFF", "#F7F7F5", "#37352F", "#787774"
+                p_line, p_minor, p_outer = "#EFEFED", "#F7F7F5", "#E4E3DF"
+                p_today, p_btn_bg, p_btn_hov, p_btn_act = "rgba(47,111,222,0.05)", "transparent", "#F1F1EF", "#E6E5E1"
+                p_scroll = "#D3D1CB"
+
+            fc_css = f"""
+                @import url('https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=Inter:wght@400;500;600&display=swap');
+
+                .fc, .fc *:not(.fc-icon) {{
+                    font-family: {fc_font} !important;
+                }}
+                .fc {{ background: {p_bg}; color: {p_fg}; }}
+                .fc-header-toolbar {{ margin-bottom: 0.75rem !important; padding: 0 2px; }}
+                .fc-toolbar-title {{ font-size: 0.96rem !important; font-weight: 600 !important; color: {p_fg} !important; }}
+                .fc-button-primary {{
+                    background-color: {p_btn_bg} !important;
+                    border: 1px solid {p_outer} !important;
+                    color: {p_muted} !important;
+                    font-size: 0.78rem !important;
+                    font-weight: 500 !important;
+                    padding: 4px 10px !important;
+                    border-radius: 6px !important;
+                    box-shadow: none !important;
+                    text-transform: none !important;
+                }}
+                .fc-button-primary:hover {{ background-color: {p_btn_hov} !important; color: {p_fg} !important; }}
+                .fc-button-primary.fc-button-active {{ background-color: {p_btn_act} !important; color: {p_fg} !important; font-weight: 600 !important; }}
+                .fc-button-group > .fc-button {{ border-radius: 0 !important; }}
+                .fc-button-group > .fc-button:first-child {{ border-top-left-radius: 6px !important; border-bottom-left-radius: 6px !important; }}
+                .fc-button-group > .fc-button:last-child {{ border-top-right-radius: 6px !important; border-bottom-right-radius: 6px !important; }}
+                .fc-scrollgrid {{ border: 1px solid {p_outer} !important; border-radius: 10px !important; overflow: hidden !important; }}
+                .fc-theme-standard td, .fc-theme-standard th {{ border-color: {p_line} !important; }}
+                .fc-timegrid-slot-minor {{ border-top-style: dotted !important; border-top-color: {p_minor} !important; }}
+                .fc-col-header-cell {{ background: {p_hdr} !important; padding: 7px 0 !important; font-size: 0.76rem !important; font-weight: 600 !important; color: {p_muted} !important; }}
+                .fc-col-header-cell.fc-day-today {{ color: #2383E2 !important; }}
+                .fc-timegrid-slot-label {{ color: {p_muted} !important; font-size: 0.72rem !important; vertical-align: top !important; padding-top: 2px !important; }}
+                .fc-day-today {{ background-color: {p_today} !important; }}
+                .fc-v-event {{
+                    border-style: solid !important;
+                    border-top-width: 0 !important;
+                    border-right-width: 0 !important;
+                    border-bottom-width: 0 !important;
+                    border-left-width: 3px !important;
+                    border-radius: 5px !important;
+                    padding: 2px 5px !important;
+                    box-shadow: none !important;
+                    cursor: pointer !important;
+                }}
+                .fc-event-main {{ overflow: hidden !important; line-height: 1.28 !important; }}
+                .fc-event-time {{ font-size: 0.68rem !important; opacity: 0.85 !important; font-weight: 500 !important; }}
+                .fc-event-title {{ font-size: 0.75rem !important; font-weight: 600 !important; }}
+                .fc-timegrid-now-indicator-line {{ border-color: #EB5757 !important; border-width: 1.5px !important; }}
+                .fc-timegrid-now-indicator-arrow {{ border-color: #EB5757 !important; }}
+                ::-webkit-scrollbar {{ width: 6px; height: 6px; }}
+                ::-webkit-scrollbar-track {{ background: transparent; }}
+                ::-webkit-scrollbar-thumb {{ background: {p_scroll}; border-radius: 99px; }}
+            """
+
+            cal_nonce = st.session_state.get("cal_nonce", 0)
+            cal_state = st_calendar(
+                events=fc_events,
+                options=fc_options,
+                custom_css=fc_css,
+                callbacks=["eventChange", "select", "eventClick"],
+                key=(
+                    f"notion_cal_{st.session_state['ui_theme_mode']}_"
+                    f"{st.session_state['ui_font_mode']}_{cur_lang}_{cal_nonce}"
+                ),
+            )
+
+            if cal_state:
+                cb_type = cal_state.get("callback")
+
+                if cb_type == "eventChange":
+                    changed_ev = cal_state.get("eventChange", {}).get("event", {})
+                    ev_id = str(changed_ev.get("id", ""))
+                    new_start = changed_ev.get("start")
+                    new_end = changed_ev.get("end")
+                    sig = f"{ev_id}|{new_start}|{new_end}"
+
+                    if new_start and new_end and sig != st.session_state.get("last_cal_event_sig"):
+                        st.session_state["last_cal_event_sig"] = sig
+                        try:
+                            if ev_id.startswith("wb_"):
+                                updated = calendar_service.reschedule_schedule_block(
+                                    block_id=int(ev_id[3:]),
+                                    new_start_time=new_start,
+                                    new_end_time=new_end,
+                                    check_google=include_google,
+                                )
+                            elif ev_id.startswith("gc_"):
+                                updated = calendar_service.reschedule_google_event(
+                                    google_event_id=ev_id[3:],
+                                    new_start_time=new_start,
+                                    new_end_time=new_end,
+                                )
+                            else:
+                                updated = None
+
+                            if updated:
+                                st.session_state["cal_feedback"] = (
+                                    "success",
+                                    f"{tr('cal_rescheduled')}: **{updated['title']}** "
+                                    f"({_fmt_dt(updated['start_time'])} → {_fmt_dt(updated['end_time'])})",
+                                )
+                        except Exception as exc:
+                            st.session_state["cal_feedback"] = ("error", str(exc))
+                        st.session_state["cal_nonce"] = cal_nonce + 1
+                        st.rerun()
+
+                elif cb_type == "eventClick":
+                    clicked_ev = cal_state.get("eventClick", {}).get("event", {})
+                    ev_id = str(clicked_ev.get("id", ""))
+                    click_sig = f"clk|{ev_id}|{clicked_ev.get('start')}"
+                    if ev_id in ev_meta_map and click_sig != st.session_state.get("last_cal_click_sig"):
+                        st.session_state["last_cal_click_sig"] = click_sig
+                        st.session_state["cal_selected_event"] = ev_meta_map[ev_id]
+                        st.rerun()
+
+                elif cb_type == "select":
+                    sel = cal_state.get("select", {})
+                    s_start = sel.get("start")
+                    s_end = sel.get("end")
+                    sel_sig = f"sel|{s_start}|{s_end}"
+                    if s_start and s_end and sel_sig != st.session_state.get("last_cal_select_sig"):
+                        st.session_state["last_cal_select_sig"] = sel_sig
+                        st.session_state["cal_quick_slot"] = (s_start, s_end)
+                        st.rerun()
+
+    else:
         days_range = st.radio(
             "Range:",
             options=[7, 14, 30],
             format_func=lambda d: f"{d} {tr('days_suffix')}",
             horizontal=True,
         )
-    with sc_c2:
-        st.write("")
-        include_google = st.checkbox(
-            tr("include_google"),
-            value=bool(cal_status["google_token_authorized"]),
-            disabled=not cal_status["google_token_authorized"],
-        )
+        today_str = now_dt.strftime("%Y-%m-%d")
+        end_str = (now_dt + timedelta(days=days_range)).strftime("%Y-%m-%d")
 
-    today_str = now_dt.strftime("%Y-%m-%d")
-    end_str = (now_dt + timedelta(days=days_range)).strftime("%Y-%m-%d")
-
-    try:
-        blocks = calendar_service.list_schedule_blocks(
-            start_date=today_str,
-            end_date=end_str,
-            include_google=include_google,
-        )
-        if blocks:
-            st.dataframe(
-                [
-                    {
-                        "Source": "Google Calendar" if b.get("source") == "google_calendar" else "Workbench",
-                        "Workspace": (
-                            ws_name_map.get(b["workspace_id"], b["workspace_id"])
-                            if b.get("workspace_id")
-                            else tr("personal_cal")
-                        ),
-                        "Title": b["title"],
-                        "Start": _fmt_dt(b["start_time"]),
-                        "End": _fmt_dt(b["end_time"]),
-                        "Status": b.get("sync_status", "synced"),
-                    }
-                    for b in blocks
-                ],
-                use_container_width=True,
-                hide_index=True,
+        try:
+            blocks = calendar_service.list_schedule_blocks(
+                start_date=today_str,
+                end_date=end_str,
+                include_google=include_google,
             )
-        else:
-            render_callout(f"No schedule blocks in the next {days_range} days.", variant="muted")
-    except Exception as exc:
-        st.error(str(exc))
+            if blocks:
+                st.dataframe(
+                    [
+                        {
+                            "Source": "Google Calendar" if b.get("source") == "google_calendar" else "Workbench",
+                            "Workspace": (
+                                ws_name_map.get(b["workspace_id"], b["workspace_id"])
+                                if b.get("workspace_id")
+                                else tr("personal_cal")
+                            ),
+                            "Title": b["title"],
+                            "Start": _fmt_dt(b["start_time"]),
+                            "End": _fmt_dt(b["end_time"]),
+                            "Status": b.get("sync_status", "synced"),
+                        }
+                        for b in blocks
+                    ],
+                    use_container_width=True,
+                    hide_index=True,
+                )
+            else:
+                render_callout(f"No schedule blocks in the next {days_range} days.", variant="muted")
+        except Exception as exc:
+            st.error(str(exc))
 
 # ==============================================================================
 # PAGE 5: MON HOC CHUYEN NGANH (UPLOAD + XOA FILE + FORMAT TIEN DO CHUONG)

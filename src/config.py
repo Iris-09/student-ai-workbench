@@ -29,6 +29,7 @@ HANDOFF_REJECTED_DIR = HANDOFF_DIR / "rejected"
 SECRETS_DIR = DATA_DIR / "secrets"
 GOOGLE_CREDENTIALS_PATH = SECRETS_DIR / "credentials.json"
 GOOGLE_TOKEN_PATH = SECRETS_DIR / "token.json"
+GOOGLE_GMAIL_TOKEN_PATH = SECRETS_DIR / "gmail_token.json"
 GOOGLE_CALENDAR_ID = os.getenv("GOOGLE_CALENDAR_ID", "primary").strip()
 WORKSPACES_DIR = PROJECT_ROOT / "workspaces"
 TEMPLATES_DIR = PROJECT_ROOT / "templates"
@@ -82,4 +83,3 @@ def ensure_data_dirs() -> None:
     HANDOFF_REJECTED_DIR.mkdir(parents=True, exist_ok=True)
     WORKSPACES_DIR.mkdir(parents=True, exist_ok=True)
     SECRETS_DIR.mkdir(parents=True, exist_ok=True)
-    

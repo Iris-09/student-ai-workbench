@@ -14,6 +14,7 @@ from src.config import (
     now_iso,
 )
 from src.db.connection import db_session
+from src.services import calendar_category_service
 from src.services.workspace_service import (
     ConfirmationRequiredError,
     ServiceError,
@@ -26,11 +27,11 @@ GOOGLE_CALENDAR_SCOPES = ["https://www.googleapis.com/auth/calendar.events"]
 
 
 def _parse_iso_datetime(raw_value: str, field_name: str = "thời gian") -> datetime:
-    """Phan tich chuoi ngay gio ISO (hoac 'YYYY-MM-DD HH:MM') va gan mui gio Asia/Ho_Chi_Minh."""
+    """Phan tich chuoi ngay gio ISO (hoac 'YYYY-MM-DD HH:MM') va gan mui gio APP_TZ."""
     cleaned = (raw_value or "").strip()
     if not cleaned:
         raise ValidationError(f"Trường {field_name} không được để trống.")
-    normalized = cleaned.replace(" ", "T")
+    normalized = cleaned.replace(" ", "T").replace("Z", "+00:00")
     if len(normalized) == 10:
         raise ValidationError(
             f"Trường {field_name} cần có đủ giờ phút (vd: '2026-12-05T19:00'), không chỉ có ngày."
@@ -214,6 +215,8 @@ def check_conflicts(
     start_time: str,
     end_time: str,
     check_google: bool = False,
+    exclude_block_id: int | None = None,
+    exclude_google_event_id: str | None = None,
     db_path: Path | None = None,
 ) -> list[dict[str, Any]]:
     """Kiem tra xem khoang thoi gian [start_time, end_time] co bi trung voi lich nao khong."""
@@ -225,23 +228,33 @@ def check_conflicts(
     start_iso = _format_iso(start_dt)
     end_iso = _format_iso(end_dt)
 
+    clauses = [
+        "sync_status != 'cancelled'",
+        "start_time < ?",
+        "end_time > ?",
+    ]
+    params: list[Any] = [end_iso, start_iso]
+    if exclude_block_id is not None:
+        clauses.append("id != ?")
+        params.append(exclude_block_id)
+
     with db_session(db_path) as conn:
         rows = conn.execute(
-            """
+            f"""
             SELECT id, workspace_id, title, start_time, end_time, sync_status, google_event_id
             FROM schedule_blocks
-            WHERE sync_status != 'cancelled'
-              AND start_time < ?
-              AND end_time > ?
+            WHERE {' AND '.join(clauses)}
             ORDER BY start_time ASC
             """,
-            (end_iso, start_iso),
+            params,
         ).fetchall()
         conflicts = [{**dict(r), "source": "workbench_sqlite"} for r in rows]
 
     if check_google and is_google_calendar_configured():
         g_events = _fetch_google_events_between(start_dt, end_dt)
         synced_ids = {c["google_event_id"] for c in conflicts if c.get("google_event_id")}
+        if exclude_google_event_id:
+            synced_ids.add(exclude_google_event_id)
         for ev in g_events:
             if ev.get("google_event_id") in synced_ids:
                 continue
@@ -291,7 +304,6 @@ def suggest_study_slots(
             intervals.append((b_start, b_end))
     intervals.sort(key=lambda pair: pair[0])
 
-    # Gop cac khoang ban giao nhau
     merged: list[tuple[datetime, datetime]] = []
     for s, e in intervals:
         if not merged or s > merged[-1][1]:
@@ -327,6 +339,7 @@ def create_schedule_block(
     end_time: str,
     task_id: int | None = None,
     notes: str | None = None,
+    category_id: int | None = None,
     sync_to_google: bool = False,
     confirmed_by_user: bool = False,
     db_path: Path | None = None,
@@ -348,7 +361,6 @@ def create_schedule_block(
     start_iso = _format_iso(start_dt)
     end_iso = _format_iso(end_dt)
 
-    # Kiem tra task_id thuoc dung workspace_id neu duoc gan kem
     if task_id is not None:
         with db_session(db_path) as conn:
             t_row = conn.execute(
@@ -362,7 +374,6 @@ def create_schedule_block(
                     f"Task #{task_id} thuộc workspace '{t_row['workspace_id']}', không thuộc '{ws['id']}'."
                 )
 
-    # Kiem tra xung dot lich truoc
     conflicts = check_conflicts(
         start_iso, end_iso, check_google=sync_to_google, db_path=db_path
     )
@@ -374,7 +385,6 @@ def create_schedule_block(
             f"Bị trùng lịch với: {conflict_desc}. Vui lòng chọn khung giờ trống khác."
         )
 
-    # Hang rao Human-in-the-loop
     if not confirmed_by_user:
         target_label = "SQLite + Google Calendar" if sync_to_google else "SQLite cục bộ"
         raise ConfirmationRequiredError(
@@ -388,12 +398,18 @@ def create_schedule_block(
     if sync_to_google:
         try:
             service = _get_google_calendar_service()
-            event_body = {
+            event_body: dict[str, Any] = {
                 "summary": f"[{ws['id']}] {cleaned_title}",
-                "description": (notes or f"Lịch học tự động từ Student AI Workbench ({ws['name']})."),
+                "description": (notes or f"Scheduled from Personal AI Workbench ({ws['name']})."),
                 "start": {"dateTime": start_iso, "timeZone": APP_TIMEZONE_NAME},
                 "end": {"dateTime": end_iso, "timeZone": APP_TIMEZONE_NAME},
             }
+            if category_id is not None:
+                cat = calendar_category_service.get_category(category_id, db_path=db_path)
+                if cat:
+                    event_body["colorId"] = calendar_category_service.nearest_google_color_id(
+                        cat["color_hex"]
+                    )
             created_ev = (
                 service.events()
                 .insert(calendarId=GOOGLE_CALENDAR_ID, body=event_body)
@@ -412,9 +428,9 @@ def create_schedule_block(
             """
             INSERT INTO schedule_blocks (
                 workspace_id, task_id, title, start_time, end_time,
-                notes, sync_status, google_event_id, created_at, updated_at
+                notes, sync_status, google_event_id, category_id, created_at, updated_at
             )
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             """,
             (
                 ws["id"],
@@ -425,6 +441,7 @@ def create_schedule_block(
                 notes.strip() if isinstance(notes, str) and notes.strip() else None,
                 sync_status,
                 google_event_id,
+                category_id,
                 timestamp,
                 timestamp,
             ),
@@ -441,6 +458,7 @@ def create_schedule_block(
                 "title": cleaned_title,
                 "start_time": start_iso,
                 "end_time": end_iso,
+                "category_id": category_id,
                 "sync_status": sync_status,
             },
         )
@@ -503,3 +521,231 @@ def delete_schedule_block(
         "workspace_id": block["workspace_id"],
         "google_deleted": google_deleted,
     }
+
+
+def reschedule_schedule_block(
+    block_id: int,
+    new_start_time: str,
+    new_end_time: str,
+    check_google: bool = False,
+    actor: str = "dashboard_ui",
+    db_path: Path | None = None,
+) -> dict[str, Any]:
+    """Doi gio 1 khoi lich (tu keo-tha UI hoac Agent), kiem tra trung lich va dong bo Google Calendar."""
+    with db_session(db_path) as conn:
+        row = conn.execute(
+            "SELECT * FROM schedule_blocks WHERE id = ? AND sync_status != 'cancelled'",
+            (block_id,),
+        ).fetchone()
+        if row is None:
+            raise ValidationError(f"Schedule block #{block_id} not found.")
+        block = dict(row)
+
+    start_dt = _parse_iso_datetime(new_start_time, "new_start_time")
+    end_dt = _parse_iso_datetime(new_end_time, "new_end_time")
+    if end_dt <= start_dt:
+        raise ValidationError("End time must be later than start time.")
+
+    start_iso = _format_iso(start_dt)
+    end_iso = _format_iso(end_dt)
+
+    conflicts = check_conflicts(
+        start_iso,
+        end_iso,
+        check_google=check_google,
+        exclude_block_id=block_id,
+        exclude_google_event_id=block.get("google_event_id"),
+        db_path=db_path,
+    )
+    if conflicts:
+        conflict_desc = ", ".join(
+            f"'{c['title']}' ({c['start_time'][11:16]}–{c['end_time'][11:16]})"
+            for c in conflicts
+        )
+        raise ValidationError(f"Time conflict with: {conflict_desc}.")
+
+    google_updated = False
+    if block.get("google_event_id") and is_google_calendar_configured():
+        try:
+            service = _get_google_calendar_service()
+            service.events().patch(
+                calendarId=GOOGLE_CALENDAR_ID,
+                eventId=block["google_event_id"],
+                body={
+                    "start": {"dateTime": start_iso, "timeZone": APP_TIMEZONE_NAME},
+                    "end": {"dateTime": end_iso, "timeZone": APP_TIMEZONE_NAME},
+                },
+            ).execute()
+            google_updated = True
+        except Exception as exc:
+            raise ServiceError(f"Failed to update Google Calendar event: {exc}") from exc
+
+    timestamp = now_iso()
+    with db_session(db_path) as conn:
+        conn.execute(
+            """
+            UPDATE schedule_blocks
+            SET start_time = ?, end_time = ?, updated_at = ?
+            WHERE id = ?
+            """,
+            (start_iso, end_iso, timestamp, block_id),
+        )
+        log_audit(
+            conn,
+            actor=actor,
+            action="calendar.reschedule_block",
+            workspace_id=block["workspace_id"],
+            approved_by_user=True,
+            details={
+                "block_id": block_id,
+                "old_start": block["start_time"],
+                "old_end": block["end_time"],
+                "new_start": start_iso,
+                "new_end": end_iso,
+                "google_updated": google_updated,
+            },
+        )
+        updated_row = conn.execute(
+            "SELECT * FROM schedule_blocks WHERE id = ?", (block_id,)
+        ).fetchone()
+        return {**dict(updated_row), "google_updated": google_updated}
+
+
+def reschedule_google_event(
+    google_event_id: str,
+    new_start_time: str,
+    new_end_time: str,
+    actor: str = "dashboard_ui",
+    db_path: Path | None = None,
+) -> dict[str, Any]:
+    """Doi gio truc tiep 1 su kien Google Calendar khi nguoi dung keo-tha tren giao dien."""
+    cleaned_id = (google_event_id or "").strip()
+    if not cleaned_id:
+        raise ValidationError("Missing Google Calendar event ID.")
+    if not is_google_calendar_configured():
+        raise ValidationError("Google Calendar is not configured.")
+
+    start_dt = _parse_iso_datetime(new_start_time, "new_start_time")
+    end_dt = _parse_iso_datetime(new_end_time, "new_end_time")
+    if end_dt <= start_dt:
+        raise ValidationError("End time must be later than start time.")
+
+    start_iso = _format_iso(start_dt)
+    end_iso = _format_iso(end_dt)
+
+    try:
+        service = _get_google_calendar_service()
+        updated = (
+            service.events()
+            .patch(
+                calendarId=GOOGLE_CALENDAR_ID,
+                eventId=cleaned_id,
+                body={
+                    "start": {"dateTime": start_iso, "timeZone": APP_TIMEZONE_NAME},
+                    "end": {"dateTime": end_iso, "timeZone": APP_TIMEZONE_NAME},
+                },
+            )
+            .execute()
+        )
+    except Exception as exc:
+        raise ServiceError(f"Cannot move Google Calendar event: {exc}") from exc
+
+    with db_session(db_path) as conn:
+        log_audit(
+            conn,
+            actor=actor,
+            action="calendar.reschedule_google_event",
+            workspace_id=None,
+            approved_by_user=True,
+            details={
+                "google_event_id": cleaned_id,
+                "title": updated.get("summary", ""),
+                "new_start": start_iso,
+                "new_end": end_iso,
+            },
+        )
+
+    return {
+        "google_event_id": cleaned_id,
+        "title": updated.get("summary", "(Untitled)"),
+        "start_time": start_iso,
+        "end_time": end_iso,
+    }
+
+
+def assign_category_to_schedule_block(
+    block_id: int,
+    category_id: int | None,
+    db_path: Path | None = None,
+) -> dict[str, Any]:
+    """Gan hoac doi danh muc mau cho 1 khoi lich Workbench va dong bo colorId sang Google Calendar."""
+    with db_session(db_path) as conn:
+        row = conn.execute(
+            "SELECT * FROM schedule_blocks WHERE id = ? AND sync_status != 'cancelled'",
+            (block_id,),
+        ).fetchone()
+        if row is None:
+            raise ValidationError(f"Schedule block #{block_id} not found.")
+        block = dict(row)
+
+    cat = (
+        calendar_category_service.get_category(category_id, db_path=db_path)
+        if category_id is not None
+        else None
+    )
+
+    if block.get("google_event_id") and is_google_calendar_configured() and cat:
+        try:
+            service = _get_google_calendar_service()
+            service.events().patch(
+                calendarId=GOOGLE_CALENDAR_ID,
+                eventId=block["google_event_id"],
+                body={
+                    "colorId": calendar_category_service.nearest_google_color_id(
+                        cat["color_hex"]
+                    )
+                },
+            ).execute()
+        except Exception:
+            pass
+
+    with db_session(db_path) as conn:
+        conn.execute(
+            "UPDATE schedule_blocks SET category_id = ?, updated_at = ? WHERE id = ?",
+            (category_id, now_iso(), block_id),
+        )
+        updated = conn.execute(
+            "SELECT * FROM schedule_blocks WHERE id = ?", (block_id,)
+        ).fetchone()
+        return dict(updated)
+
+
+def assign_category_to_google_event(
+    google_event_id: str,
+    category_id: int | None,
+    db_path: Path | None = None,
+) -> None:
+    """Gan hoac doi danh muc mau cho 1 su kien Google Calendar va dong bo colorId."""
+    cleaned_id = (google_event_id or "").strip()
+    if not cleaned_id:
+        raise ValidationError("Missing Google Calendar event ID.")
+
+    calendar_category_service.set_google_event_category(
+        cleaned_id, category_id, db_path=db_path
+    )
+    if category_id is not None and is_google_calendar_configured():
+        cat = calendar_category_service.get_category(category_id, db_path=db_path)
+        if cat:
+            try:
+                service = _get_google_calendar_service()
+                service.events().patch(
+                    calendarId=GOOGLE_CALENDAR_ID,
+                    eventId=cleaned_id,
+                    body={
+                        "colorId": calendar_category_service.nearest_google_color_id(
+                            cat["color_hex"]
+                        )
+                    },
+                ).execute()
+            except Exception:
+                pass
