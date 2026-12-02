@@ -1,9 +1,19 @@
+Set fso = CreateObject("Scripting.FileSystemObject")
 Set WshShell = CreateObject("WScript.Shell")
-WshShell.CurrentDirectory = "C:\Users\Hoang\dev\student-ai-workbench"
+WshShell.CurrentDirectory = fso.GetParentFolderName(WScript.ScriptFullName)
 
-' Chay Streamlit ngam (tham so 0 = an cua so den CMD)
-WshShell.Run "cmd /c .venv\Scripts\streamlit.exe run app.py --server.port 8501 --server.headless true", 0, False
+isRunning = WshShell.Run("cmd /c netstat -ano | findstr :8501 | findstr LISTENING", 0, True)
+If isRunning <> 0 Then
+    WshShell.Run "cmd /c .venv\Scripts\streamlit.exe run app.py --server.port 8501 --server.headless true", 0, False
+    WScript.Sleep 3000
+End If
 
-' Doi 3 giay cho server khoi dong roi mo nhu App doc lap (doi msedge thanh chrome/brave neu thich)
-WScript.Sleep 3000
-WshShell.Run "msedge --app=http://localhost:8501", 1, False
+bravePath = "C:\Program Files\BraveSoftware\Brave-Browser\Application\brave.exe"
+chromePath = "C:\Program Files\Google\Chrome\Application\chrome.exe"
+If fso.FileExists(bravePath) Then
+    WshShell.Run """" & bravePath & """ --app=http://localhost:8501", 1, False
+ElseIf fso.FileExists(chromePath) Then
+    WshShell.Run """" & chromePath & """ --app=http://localhost:8501", 1, False
+Else
+    WshShell.Run "msedge --app=http://localhost:8501", 1, False
+End If

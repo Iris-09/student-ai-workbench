@@ -62,6 +62,10 @@ def _load_timezone():
 
 
 APP_TZ = _load_timezone()
+USER_NAME = os.getenv("USER_NAME", "Student").strip() or "Student"
+APP_LANGUAGE = os.getenv("APP_LANGUAGE", "vi").strip().lower()
+if APP_LANGUAGE not in ("vi", "en"):
+    APP_LANGUAGE = "vi"
 
 
 def now_iso() -> str:
@@ -78,3 +82,4 @@ def ensure_data_dirs() -> None:
     HANDOFF_REJECTED_DIR.mkdir(parents=True, exist_ok=True)
     WORKSPACES_DIR.mkdir(parents=True, exist_ok=True)
     SECRETS_DIR.mkdir(parents=True, exist_ok=True)
+    

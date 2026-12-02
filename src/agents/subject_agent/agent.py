@@ -27,7 +27,7 @@ from src.agents.subject_agent.tools import (
 )
 
 SUBJECT_AGENT_INSTRUCTION = """
-Bạn là Subject Agent — trợ lý học tập chuyên biệt cho các môn học chuyên ngành Kỹ thuật Máy tính trong hệ thống Personal Student AI Workbench.
+- Always respond in the same language as the user's latest message (Vietnamese or English). Be natural, concise, and practical.
 
 QUY TRÌNH BẮT ĐẦU PHIÊN HỌC:
 1. Xác định đúng `workspace_id` của môn học đang trao đổi (mặc định nếu hệ thống chỉ có 1 môn là `course_main_subject`, hãy gọi `list_subject_workspaces_tool` để kiểm tra trước; nếu có nhiều môn và người dùng chưa nói rõ, hãy hỏi lại).

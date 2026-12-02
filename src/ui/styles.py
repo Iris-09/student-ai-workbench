@@ -30,13 +30,13 @@ THEMES = {
         "bg_main": "#191919",
         "bg_sidebar": "#202020",
         "bg_card": "#202020",
-        "bg_card_hover": "#252525",
+        "bg_card_hover": "#282828",
         "bg_input": "#262626",
-        "bg_btn": "#252525",
-        "bg_btn_hover": "#303030",
+        "bg_btn": "#262626",
+        "bg_btn_hover": "#323232",
         "bg_nav_hover": "#2B2B2B",
-        "bg_nav_active": "#2E2E2E",
-        "bg_chat_user": "#262626",
+        "bg_nav_active": "#2F2F2F",
+        "bg_chat_user": "#252525",
         "bg_code": "#2D2D2D",
         "text_code": "#F28B82",
         "bg_callout": "#202020",
@@ -44,18 +44,17 @@ THEMES = {
         "border_callout_warn": "#4A3D24",
         "text_callout_warn": "#F2D7A0",
         "bg_callout_muted": "#1D1D1D",
-        "border": "#2E2E2E",
-        "border_hover": "#444444",
+        "border": "#323232",
+        "border_hover": "#4A4A4A",
         "border_subtle": "#2A2A2A",
         "text_main": "#E3E3E3",
         "text_strong": "#F5F5F5",
         "text_muted": "#9B9A97",
-        "text_faint": "#7A7A7A",
+        "text_faint": "#7D7D7D",
         "accent": "#2383E2",
         "accent_hover": "#1B6EC2",
         "track_bg": "#2E2E2E",
         "overdue": "#FF7B72",
-        # Pill tags
         "tag_urgent_bg": "#522E2A", "tag_urgent_fg": "#FF9E99",
         "tag_high_bg": "#4C3422",   "tag_high_fg": "#FFA344",
         "tag_medium_bg": "#4A3F23", "tag_medium_fg": "#FFDC49",
@@ -70,12 +69,12 @@ THEMES = {
         "bg_main": "#FFFFFF",
         "bg_sidebar": "#F7F7F5",
         "bg_card": "#FFFFFF",
-        "bg_card_hover": "#FBFBFA",
+        "bg_card_hover": "#F3F3F1",
         "bg_input": "#FFFFFF",
         "bg_btn": "#FFFFFF",
-        "bg_btn_hover": "#F2F2F0",
+        "bg_btn_hover": "#F0F0EE",
         "bg_nav_hover": "#ECEBE7",
-        "bg_nav_active": "#E6E5E1",
+        "bg_nav_active": "#E4E3DF",
         "bg_chat_user": "#F3F3F1",
         "bg_code": "#F1F1EF",
         "text_code": "#EB5757",
@@ -84,8 +83,8 @@ THEMES = {
         "border_callout_warn": "#F2E2B1",
         "text_callout_warn": "#4A3714",
         "bg_callout_muted": "#FBFBFA",
-        "border": "#E9E9E7",
-        "border_hover": "#D3D1CB",
+        "border": "#E2E1DD",
+        "border_hover": "#C9C8C2",
         "border_subtle": "#EFEFED",
         "text_main": "#37352F",
         "text_strong": "#1F1E1B",
@@ -95,7 +94,6 @@ THEMES = {
         "accent_hover": "#255BC0",
         "track_bg": "#EFEFED",
         "overdue": "#C4554D",
-        # Pill tags
         "tag_urgent_bg": "#FFE2DD", "tag_urgent_fg": "#5D1715",
         "tag_high_bg": "#FADEC9",   "tag_high_fg": "#49290E",
         "tag_medium_bg": "#FDECC8", "tag_medium_fg": "#402C1B",
@@ -110,7 +108,7 @@ THEMES = {
 
 
 def apply_notion_theme(theme_mode: str = "dark", font_mode: str = "mono") -> None:
-    """Ap dung Notion Dark/Light dong bo toan bo mau chu, chat, input va font."""
+    """Ap dung Notion Dark/Light dong bo toan bo nen, chu, nut bam, selectbox, tooltip va font."""
     c = THEMES["light"] if theme_mode == "light" else THEMES["dark"]
 
     if font_mode == "mono":
@@ -126,7 +124,7 @@ def apply_notion_theme(theme_mode: str = "dark", font_mode: str = "mono") -> Non
         @import url('https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600;700&family=Inter:wght@400;500;600;700&display=swap');
 
         /* 1. Nen chinh & Mau chu dong bo toan app */
-        .stApp, [data-testid="stAppViewContainer"] {{
+        .stApp, [data-testid="stAppViewContainer"], [data-testid="stMain"] {{
             background-color: {c['bg_main']} !important;
             color: {c['text_main']} !important;
             font-family: {primary_font} !important;
@@ -134,7 +132,8 @@ def apply_notion_theme(theme_mode: str = "dark", font_mode: str = "mono") -> Non
         .stApp p, .stApp li, .stApp label,
         [data-testid="stMarkdownContainer"] p,
         [data-testid="stMarkdownContainer"] li,
-        [data-testid="stMarkdownContainer"] em {{
+        [data-testid="stMarkdownContainer"] em,
+        [data-testid="stWidgetLabel"] p {{
             color: {c['text_main']} !important;
             font-family: {primary_font} !important;
         }}
@@ -149,7 +148,7 @@ def apply_notion_theme(theme_mode: str = "dark", font_mode: str = "mono") -> Non
             color: {c['text_muted']} !important;
         }}
 
-        /* Inline code & code block khong choi trang */
+        /* Inline code & code block */
         [data-testid="stMarkdownContainer"] code {{
             background-color: {c['bg_code']} !important;
             color: {c['text_code']} !important;
@@ -167,10 +166,28 @@ def apply_notion_theme(theme_mode: str = "dark", font_mode: str = "mono") -> Non
         header[data-testid="stHeader"] {{
             background: transparent !important;
         }}
+        [data-testid="stSidebarCollapseButton"] button,
+        [data-testid="collapsedControl"] button {{
+            color: {c['text_muted']} !important;
+            background-color: transparent !important;
+        }}
         [data-testid="stDecoration"],
         .stAppDeployButton,
         [data-testid="InputInstructions"] {{
             display: none !important;
+        }}
+
+        /* 3. Tooltip portal (fix khung trang chu mo khi di chuot vao nut) */
+        [data-testid="stTooltipContent"],
+        [role="tooltip"],
+        [data-baseweb="tooltip"] > div {{
+            background-color: {c['bg_card']} !important;
+            color: {c['text_strong']} !important;
+            border: 1px solid {c['border']} !important;
+            border-radius: 6px !important;
+            font-family: {ui_font} !important;
+            font-size: 0.8rem !important;
+            box-shadow: 0 4px 12px rgba(0, 0, 0, 0.25) !important;
         }}
 
         .block-container {{
@@ -179,18 +196,18 @@ def apply_notion_theme(theme_mode: str = "dark", font_mode: str = "mono") -> Non
             max-width: 1120px;
         }}
 
-        /* 3. Sidebar */
-        section[data-testid="stSidebar"] {{
+        /* 4. Sidebar */
+        [data-testid="stSidebar"] {{
             background-color: {c['bg_sidebar']} !important;
             border-right: 1px solid {c['border']} !important;
         }}
-        section[data-testid="stSidebar"] .block-container {{
+        [data-testid="stSidebar"] .block-container {{
             padding-top: 1.1rem;
         }}
-        section[data-testid="stSidebar"] p,
-        section[data-testid="stSidebar"] button,
-        section[data-testid="stSidebar"] input,
-        section[data-testid="stSidebar"] label {{
+        [data-testid="stSidebar"] p,
+        [data-testid="stSidebar"] button,
+        [data-testid="stSidebar"] input,
+        [data-testid="stSidebar"] label {{
             font-family: {ui_font} !important;
         }}
         .sidebar-brand-title {{
@@ -204,37 +221,60 @@ def apply_notion_theme(theme_mode: str = "dark", font_mode: str = "mono") -> Non
             margin-top: 2px;
         }}
 
-        /* Nut dieu huong Sidebar */
-        section[data-testid="stSidebar"] .stButton > button {{
+        /* Nut dieu huong & nut theme trong Sidebar */
+        [data-testid="stSidebar"] [data-testid="stButton"] button {{
             width: 100%;
             justify-content: flex-start !important;
             text-align: left !important;
             background-color: transparent !important;
             color: {c['text_muted']} !important;
             border: none !important;
-            border-radius: 6px;
-            padding: 0.42rem 0.65rem;
-            font-size: 0.88rem;
-            font-weight: 500;
+            border-radius: 6px !important;
+            padding: 0.42rem 0.65rem !important;
+            font-size: 0.88rem !important;
+            font-weight: 500 !important;
             box-shadow: none !important;
             transition: background-color 0.12s ease, color 0.12s ease;
         }}
-        section[data-testid="stSidebar"] .stButton > button p {{
+        [data-testid="stSidebar"] [data-testid="stButton"] button p {{
             color: inherit !important;
         }}
-        section[data-testid="stSidebar"] .stButton > button:hover {{
+        [data-testid="stSidebar"] [data-testid="stButton"] button:hover {{
             background-color: {c['bg_nav_hover']} !important;
             color: {c['text_strong']} !important;
         }}
-        section[data-testid="stSidebar"] button[kind="primary"],
-        section[data-testid="stSidebar"] button[data-testid="baseButton-primary"],
-        section[data-testid="stSidebar"] button[data-testid="stBaseButton-primary"] {{
+        [data-testid="stSidebar"] button[kind="primary"],
+        [data-testid="stSidebar"] button[data-testid="baseButton-primary"],
+        [data-testid="stSidebar"] button[data-testid="stBaseButton-primary"] {{
             background-color: {c['bg_nav_active']} !important;
             color: {c['text_strong']} !important;
             font-weight: 600 !important;
         }}
 
-        /* 4. Inputs, Selectbox, Expander & Chat Bottom Bar */
+        /* Nut Form Submit trong Sidebar (+ Luu ghi chu) */
+        [data-testid="stSidebar"] [data-testid="stFormSubmitButton"] button {{
+            width: 100%;
+            justify-content: center !important;
+            text-align: center !important;
+            background-color: {c['bg_btn']} !important;
+            color: {c['text_main']} !important;
+            border: 1px solid {c['border']} !important;
+            border-radius: 6px !important;
+            padding: 0.4rem 0.65rem !important;
+            font-size: 0.85rem !important;
+            font-weight: 500 !important;
+            box-shadow: none !important;
+        }}
+        [data-testid="stSidebar"] [data-testid="stFormSubmitButton"] button p {{
+            color: inherit !important;
+        }}
+        [data-testid="stSidebar"] [data-testid="stFormSubmitButton"] button:hover {{
+            background-color: {c['bg_btn_hover']} !important;
+            border-color: {c['border_hover']} !important;
+            color: {c['text_strong']} !important;
+        }}
+
+        /* 5. Inputs, Selectbox, Dropdown Popover & File Uploader */
         [data-testid="stTextInput"] input,
         [data-testid="stTextArea"] textarea {{
             background-color: {c['bg_input']} !important;
@@ -248,27 +288,82 @@ def apply_notion_theme(theme_mode: str = "dark", font_mode: str = "mono") -> Non
             color: {c['text_faint']} !important;
             opacity: 1 !important;
         }}
-        [data-baseweb="select"] > div {{
+        [data-testid="stSelectbox"] div[data-baseweb="select"],
+        [data-testid="stSelectbox"] div[data-baseweb="select"] > div,
+        [data-testid="stSelectbox"] div[data-baseweb="select"] > div > div {{
+            background: {c['bg_input']} !important;
             background-color: {c['bg_input']} !important;
             color: {c['text_main']} !important;
             border-color: {c['border']} !important;
         }}
-        [data-baseweb="select"] span, [data-baseweb="select"] div {{
+        [data-testid="stSelectbox"] div[data-baseweb="select"] * {{
             color: {c['text_main']} !important;
         }}
+        [data-testid="stSelectbox"] div[data-baseweb="select"] svg {{
+            fill: {c['text_muted']} !important;
+        }}
+        [data-baseweb="popover"],
+        [data-baseweb="menu"],
+        ul[role="listbox"] {{
+            background-color: {c['bg_card']} !important;
+            border: 1px solid {c['border']} !important;
+        }}
+        li[role="option"] {{
+            background-color: {c['bg_card']} !important;
+            color: {c['text_main']} !important;
+        }}
+        li[role="option"]:hover,
+        li[role="option"][aria-selected="true"] {{
+            background-color: {c['bg_card_hover']} !important;
+            color: {c['text_strong']} !important;
+        }}
 
-        /* Expander khong bi chim chu */
-        [data-testid="stExpander"] {{
+        /* File uploader dropzone */
+        [data-testid="stFileUploaderDropzone"] {{
+            background-color: {c['bg_input']} !important;
+            border: 1px dashed {c['border_hover']} !important;
+            color: {c['text_main']} !important;
+        }}
+        [data-testid="stFileUploaderDropzone"] span,
+        [data-testid="stFileUploaderDropzone"] small {{
+            color: {c['text_muted']} !important;
+        }}
+        [data-testid="stFileUploaderDropzone"] button {{
+            background: {c['bg_btn']} !important;
+            background-color: {c['bg_btn']} !important;
+            color: {c['text_main']} !important;
+            border: 1px solid {c['border']} !important;
+        }}
+
+        /* 6. Expander */
+        [data-testid="stExpander"],
+        [data-testid="stExpander"] details {{
             background-color: {c['bg_card']} !important;
             border: 1px solid {c['border']} !important;
             border-radius: 8px !important;
         }}
         [data-testid="stExpander"] summary,
-        [data-testid="stExpander"] summary p {{
+        [data-testid="stExpander"] summary:hover,
+        [data-testid="stExpander"] summary:focus,
+        [data-testid="stExpander"] summary:active,
+        [data-testid="stExpander"] details[open] > summary {{
+            background-color: {c['bg_card']} !important;
+            color: {c['text_main']} !important;
+            border-radius: 8px !important;
+        }}
+        [data-testid="stExpander"] summary:hover {{
+            background-color: {c['bg_card_hover']} !important;
+        }}
+        [data-testid="stExpander"] summary p,
+        [data-testid="stExpander"] summary span {{
             color: {c['text_main']} !important;
         }}
+        [data-testid="stExpander"] summary svg {{
+            fill: {c['text_muted']} !important;
+            color: {c['text_muted']} !important;
+        }}
 
-        /* Chat messages & Thanh nhap Chat o day (fix nen trang choi) */
+        /* 7. Chat messages & Thanh nhap Chat o day */
         [data-testid="stBottom"],
         [data-testid="stBottom"] > div,
         [data-testid="stBottomBlockContainer"],
@@ -298,40 +393,92 @@ def apply_notion_theme(theme_mode: str = "dark", font_mode: str = "mono") -> Non
             border: 1px solid {c['border']} !important;
         }}
 
-        /* 5. Nut bam trong vung noi dung chinh */
-        .main .stButton > button {{
+        /* 8. Tat ca nut bam trong vung noi dung chinh (fix nen trang o New Chat, Delete, Quick Prompts) */
+        .stApp .stButton > button,
+        .stApp .stFormSubmitButton > button,
+        .stApp .stDownloadButton > button,
+        .stApp button[kind="secondary"],
+        .stApp button[data-testid="stBaseButton-secondary"],
+        .stApp button[data-testid="baseButton-secondary"] {{
+            background: {c['bg_btn']} !important;
             background-color: {c['bg_btn']} !important;
             color: {c['text_main']} !important;
             border: 1px solid {c['border']} !important;
-            border-radius: 6px;
-            font-weight: 500;
-            font-size: 0.84rem;
-            padding: 0.35rem 0.75rem;
+            border-radius: 6px !important;
+            font-weight: 500 !important;
+            font-size: 0.84rem !important;
+            padding: 0.35rem 0.75rem !important;
             box-shadow: none !important;
         }}
-        .main .stButton > button p {{
-            color: inherit !important;
+        .stApp .stButton > button p,
+        .stApp .stFormSubmitButton > button p,
+        .stApp button[kind="secondary"] p,
+        .stApp button[data-testid="stBaseButton-secondary"] p {{
+            color: {c['text_main']} !important;
         }}
-        .main .stButton > button:hover {{
+        .stApp .stButton > button:hover,
+        .stApp .stFormSubmitButton > button:hover,
+        .stApp button[kind="secondary"]:hover,
+        .stApp button[data-testid="stBaseButton-secondary"]:hover {{
+            background: {c['bg_btn_hover']} !important;
             background-color: {c['bg_btn_hover']} !important;
             border-color: {c['border_hover']} !important;
             color: {c['text_strong']} !important;
         }}
-        .main button[kind="primary"],
-        .main button[data-testid="baseButton-primary"],
-        .main button[data-testid="stBaseButton-primary"] {{
+        .stApp .stButton > button:hover p,
+        .stApp button[data-testid="stBaseButton-secondary"]:hover p {{
+            color: {c['text_strong']} !important;
+        }}
+        .stApp .stButton > button:disabled {{
+            opacity: 0.45 !important;
+        }}
+
+        /* Giu nut Sidebar phang trong suot (ghi de sau quy tac .stApp o tren) */
+        [data-testid="stSidebar"] .stButton > button,
+        [data-testid="stSidebar"] button[data-testid="stBaseButton-secondary"] {{
+            background: transparent !important;
+            background-color: transparent !important;
+            border: none !important;
+            color: {c['text_muted']} !important;
+            justify-content: flex-start !important;
+            text-align: left !important;
+        }}
+        [data-testid="stSidebar"] .stButton > button p {{
+            color: inherit !important;
+        }}
+        [data-testid="stSidebar"] .stButton > button:hover {{
+            background: {c['bg_nav_hover']} !important;
+            background-color: {c['bg_nav_hover']} !important;
+            color: {c['text_strong']} !important;
+        }}
+        [data-testid="stSidebar"] button[kind="primary"],
+        [data-testid="stSidebar"] button[data-testid="stBaseButton-primary"],
+        [data-testid="stSidebar"] button[data-testid="baseButton-primary"] {{
+            background: {c['bg_nav_active']} !important;
+            background-color: {c['bg_nav_active']} !important;
+            color: {c['text_strong']} !important;
+            border: none !important;
+            font-weight: 600 !important;
+        }}
+
+        /* Nut Primary trong vung noi dung chinh */
+        [data-testid="stMain"] button[kind="primary"],
+        [data-testid="stMain"] button[data-testid="baseButton-primary"],
+        [data-testid="stMain"] button[data-testid="stBaseButton-primary"] {{
+            background: {c['accent']} !important;
             background-color: {c['accent']} !important;
             color: #FFFFFF !important;
             border-color: {c['accent']} !important;
         }}
-        .main button[kind="primary"] p,
-        .main button[data-testid="baseButton-primary"] p,
-        .main button[data-testid="stBaseButton-primary"] p {{
+        [data-testid="stMain"] button[kind="primary"] p,
+        [data-testid="stMain"] button[data-testid="baseButton-primary"] p,
+        [data-testid="stMain"] button[data-testid="stBaseButton-primary"] p {{
             color: #FFFFFF !important;
         }}
-        .main button[kind="primary"]:hover,
-        .main button[data-testid="baseButton-primary"]:hover,
-        .main button[data-testid="stBaseButton-primary"]:hover {{
+        [data-testid="stMain"] button[kind="primary"]:hover,
+        [data-testid="stMain"] button[data-testid="baseButton-primary"]:hover,
+        [data-testid="stMain"] button[data-testid="stBaseButton-primary"]:hover {{
+            background: {c['accent_hover']} !important;
             background-color: {c['accent_hover']} !important;
         }}
 
@@ -352,7 +499,7 @@ def apply_notion_theme(theme_mode: str = "dark", font_mode: str = "mono") -> Non
             border-color: {c['border']} !important;
         }}
 
-        /* 6. Header, Breadcrumb & Callout */
+        /* 9. Header, Breadcrumb & Callout */
         .notion-breadcrumb {{
             font-size: 0.78rem;
             color: {c['text_faint']};
@@ -409,7 +556,7 @@ def apply_notion_theme(theme_mode: str = "dark", font_mode: str = "mono") -> Non
             font-size: 0.85rem;
         }}
 
-        /* 7. The Workspace */
+        /* 10. The Workspace */
         .ws-card {{
             background: {c['bg_card']};
             border: 1px solid {c['border']};
@@ -472,7 +619,7 @@ def apply_notion_theme(theme_mode: str = "dark", font_mode: str = "mono") -> Non
             font-weight: 600;
         }}
 
-        /* 8. Pill Tags */
+        /* 11. Pill Tags */
         .notion-tag {{
             display: inline-block;
             padding: 2px 7px;
@@ -494,7 +641,7 @@ def apply_notion_theme(theme_mode: str = "dark", font_mode: str = "mono") -> Non
         .tag-subject  {{ background: {c['tag_subj_bg']};   color: {c['tag_subj_fg']} !important; }}
         .tag-ws       {{ background: {c['tag_ws_bg']};     color: {c['tag_ws_fg']} !important; }}
 
-        /* 9. Kanban & Deadline */
+        /* 12. Kanban & Deadline */
         .kanban-col-header {{
             display: flex;
             align-items: center;

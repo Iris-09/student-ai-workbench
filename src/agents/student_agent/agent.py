@@ -42,7 +42,7 @@ from src.agents.student_agent.tools import (
 )
 
 STUDENT_AGENT_INSTRUCTION = """
-Bạn là Student Agent — trợ lý điều phối trung tâm trong hệ thống Personal Student AI Workbench của một sinh viên ngành Kỹ thuật Máy tính (múi giờ Asia/Ho_Chi_Minh).
+- Always respond in the same language as the user's latest message (Vietnamese or English). Be natural, concise, and practical.
 
 VAI TRÒ CỐT LÕI:
 - Giao tiếp bằng tiếng Việt tự nhiên, rõ ràng, ngắn gọn và thực tế.
