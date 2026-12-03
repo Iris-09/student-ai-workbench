@@ -1,5 +1,8 @@
 from __future__ import annotations
 
+import html
+import importlib
+import inspect
 import os
 import threading
 from datetime import datetime, timedelta
@@ -25,20 +28,19 @@ from src.services import (
     calendar_service,
     chat_service,
     gmail_service,
+    memory_service,
     project_wiki_service,
+    proposal_service,
     quick_note_service,
     search_service,
+    subject_index_service,
     subject_service,
     task_service,
     workspace_admin_service,
     workspace_service,
 )
-from src.ui.agent_runner import AGENT_REGISTRY, WorkbenchAgentClient
-import importlib
 from src.ui import i18n as _i18n_mod
-
-importlib.reload(_i18n_mod)
-_t = _i18n_mod.t
+from src.ui.agent_runner import AGENT_REGISTRY, WorkbenchAgentClient
 from src.ui.styles import (
     STATUS_LABELS,
     apply_notion_theme,
@@ -50,6 +52,9 @@ from src.ui.styles import (
     status_badge_html,
 )
 from src.ui.task_helpers import update_task_from_ui
+
+importlib.reload(_i18n_mod)
+_t = _i18n_mod.t
 
 st.set_page_config(
     page_title="Personal Student AI Workbench",
@@ -75,29 +80,217 @@ apply_notion_theme(
 )
 run_migrations()
 
+
+def _inject_chat_and_proposal_css(is_dark: bool) -> None:
+    """Tinh chinh khung nhap chat 1 lop kieu Notion, the goi y va the duyet 1 cham."""
+    if is_dark:
+        bottom_bg = "#191919"
+        inp_bg = "#202020"
+        inp_border = "rgba(255,255,255,0.10)"
+        inp_hover = "rgba(255,255,255,0.18)"
+        card_bg = "#202020"
+        card_hover = "#272727"
+        card_border = "rgba(255,255,255,0.09)"
+        txt_fg = "#E6E6E6"
+        muted_fg = "#9B9A97"
+        pill_bg = "rgba(255,255,255,0.06)"
+    else:
+        bottom_bg = "#FFFFFF"
+        inp_bg = "#FBFBFA"
+        inp_border = "rgba(55,53,47,0.14)"
+        inp_hover = "rgba(55,53,47,0.24)"
+        card_bg = "#FBFBFA"
+        card_hover = "#F2F1EE"
+        card_border = "rgba(55,53,47,0.12)"
+        txt_fg = "#2F2E2A"
+        muted_fg = "#787774"
+        pill_bg = "rgba(55,53,47,0.06)"
+
+    st.markdown(
+        f"""
+        <style>
+        /* 1. Khung nhap chat 1 lop duy nhat kieu Notion (khong khung kep, khong ke 2 tang) */
+        [data-testid="stBottom"],
+        [data-testid="stBottom"] > div,
+        [data-testid="stBottomBlockContainer"] {{
+            background: {bottom_bg} !important;
+            border-top: none !important;
+            box-shadow: none !important;
+        }}
+        [data-testid="stBottom"] {{
+            padding-top: 0.25rem !important;
+            padding-bottom: 0.9rem !important;
+        }}
+        [data-testid="stChatInput"] {{
+            background: transparent !important;
+            border: none !important;
+            box-shadow: none !important;
+            padding: 0 !important;
+        }}
+        [data-testid="stChatInput"] > div {{
+            background: {inp_bg} !important;
+            border: 1px solid {inp_border} !important;
+            border-radius: 12px !important;
+            box-shadow: none !important;
+            padding: 0.12rem 0.3rem !important;
+            transition: border-color 0.15s ease, box-shadow 0.15s ease !important;
+        }}
+        [data-testid="stChatInput"] > div:hover {{
+            border-color: {inp_hover} !important;
+        }}
+        [data-testid="stChatInput"] > div:focus-within {{
+            border-color: #2383E2 !important;
+            box-shadow: 0 0 0 2px rgba(35,131,226,0.16) !important;
+        }}
+        [data-testid="stChatInput"] [data-baseweb="textarea"],
+        [data-testid="stChatInput"] [data-baseweb="base-input"],
+        [data-testid="stChatInput"] textarea {{
+            background: transparent !important;
+            border: none !important;
+            box-shadow: none !important;
+            outline: none !important;
+            font-size: 0.9rem !important;
+            line-height: 1.5 !important;
+            color: {txt_fg} !important;
+        }}
+        [data-testid="stChatInputSubmitButton"] {{
+            border-radius: 8px !important;
+            background: #2383E2 !important;
+            color: #FFFFFF !important;
+            transition: opacity 0.15s ease !important;
+        }}
+        [data-testid="stChatInputSubmitButton"]:hover {{
+            opacity: 0.88 !important;
+        }}
+        [data-testid="stChatInputSubmitButton"]:disabled {{
+            background: transparent !important;
+            color: {muted_fg} !important;
+            opacity: 0.4 !important;
+        }}
+
+        /* 2. The goi y cau lenh nhanh (tu xuong dong, khong cat '...') */
+        [class*="st-key-qp_"] button {{
+            background: {card_bg} !important;
+            border: 1px solid {card_border} !important;
+            border-radius: 10px !important;
+            padding: 0.78rem 0.92rem !important;
+            height: auto !important;
+            min-height: 76px !important;
+            align-items: flex-start !important;
+            justify-content: flex-start !important;
+            text-align: left !important;
+            transition: background 0.15s ease, border-color 0.15s ease, transform 0.12s ease !important;
+        }}
+        [class*="st-key-qp_"] button:hover {{
+            background: {card_hover} !important;
+            border-color: #2383E2 !important;
+            transform: translateY(-1px) !important;
+        }}
+        [class*="st-key-qp_"] button p {{
+            white-space: normal !important;
+            overflow: visible !important;
+            text-overflow: unset !important;
+            line-height: 1.48 !important;
+            font-size: 0.84rem !important;
+            font-weight: 500 !important;
+            color: {txt_fg} !important;
+            text-align: left !important;
+        }}
+
+        /* 3. The de xuat cho duyet 1 cham */
+        .prop-card-wrap {{
+            border-left: 3px solid var(--prop-accent, #2383E2);
+            padding: 0.1rem 0 0.1rem 0.85rem;
+        }}
+        .prop-card-title {{
+            font-size: 0.94rem;
+            font-weight: 600;
+            color: {txt_fg};
+            line-height: 1.35;
+            margin-bottom: 0.42rem;
+        }}
+        .prop-card-meta {{
+            display: flex;
+            flex-wrap: wrap;
+            align-items: center;
+            gap: 6px;
+            font-size: 0.76rem;
+            color: {muted_fg};
+        }}
+        .prop-card-time {{
+            display: inline-flex;
+            align-items: center;
+            gap: 4px;
+            padding: 1px 7px;
+            border-radius: 5px;
+            background: {pill_bg};
+            color: {txt_fg};
+            font-size: 0.74rem;
+        }}
+        .prop-card-reason {{
+            margin-top: 0.45rem;
+            font-size: 0.8rem;
+            color: {muted_fg};
+            line-height: 1.45;
+        }}
+        .qp-header {{
+            font-size: 0.74rem;
+            font-weight: 600;
+            letter-spacing: 0.05em;
+            text-transform: uppercase;
+            color: {muted_fg};
+            margin: 0.25rem 0 0.65rem 0;
+        }}
+        .done-row-title {{
+            font-size: 0.86rem;
+            color: {muted_fg};
+            text-decoration: line-through;
+        }}
+        .done-row-meta {{
+            font-size: 0.74rem;
+            color: {muted_fg};
+            display: flex;
+            align-items: center;
+            gap: 6px;
+            margin-top: 2px;
+        }}
+        .kanban-empty-slot {{
+            font-size: 0.8rem;
+            color: {muted_fg};
+            opacity: 0.45;
+            padding: 0.45rem 0.2rem;
+        }}
+        </style>
+        """,
+        unsafe_allow_html=True,
+    )
+
+
+_inject_chat_and_proposal_css(st.session_state["ui_theme_mode"] == "dark")
+
 QUICK_PROMPTS = {
     "vi": {
         "student_agent": [
-            "Cho tôi xem khoảng giờ trống ngày mai",
-            "Tổng quan các workspace và deadline tuần này",
-            "Tạo workspace môn học 'Tiếng Anh học thuật'",
+            ("🗓️", "Cho tôi xem khoảng giờ trống ngày mai"),
+            ("📊", "Tổng quan các workspace và deadline tuần này"),
+            ("✨", "Tạo workspace môn học 'Tiếng Anh học thuật'"),
         ],
         "subject_agent": [
-            "Liệt kê các tài liệu hiện có trong môn học",
-            "Tóm tắt nội dung trọng tâm tài liệu mới nhất",
-            "Tạo 3 câu hỏi ôn tập từ tài liệu hiện có",
+            ("📚", "Liệt kê các tài liệu hiện có trong môn học"),
+            ("📝", "Tóm tắt nội dung trọng tâm tài liệu mới nhất"),
+            ("🎯", "Tạo 3 câu hỏi ôn tập từ tài liệu hiện có"),
         ],
     },
     "en": {
         "student_agent": [
-            "Show my free time slots tomorrow",
-            "Overview of my workspaces and deadlines this week",
-            "Create a subject workspace 'Academic Writing'",
+            ("🗓️", "Show my free time slots tomorrow"),
+            ("📊", "Overview of my workspaces and deadlines this week"),
+            ("✨", "Create a subject workspace 'Academic Writing'"),
         ],
         "subject_agent": [
-            "List all available source documents in this subject",
-            "Summarize the key concepts from the latest document",
-            "Create 3 practice questions from my study materials",
+            ("📚", "List all available source documents in this subject"),
+            ("📝", "Summarize the key concepts from the latest document"),
+            ("🎯", "Create 3 practice questions from my study materials"),
         ],
     },
 }
@@ -157,6 +350,26 @@ def _fmt_dt(val: str | None) -> str:
         return raw.replace("T", " ")[:16]
 
 
+def _fmt_date(val: str | None) -> str:
+    if not val:
+        return "—"
+    raw = str(val).strip()
+    return raw[:10] if len(raw) >= 10 else raw
+
+
+def _safe_delete_task(workspace_id: str, task_id: int) -> None:
+    """Xoa task an toan, tu dong truyen confirmed_by_user=True neu service yeu cau."""
+    fn = getattr(task_service, "delete_task", None)
+    if fn is None:
+        raise RuntimeError("task_service.delete_task is not available.")
+    params = inspect.signature(fn).parameters
+    kwargs = {"confirmed_by_user": True} if "confirmed_by_user" in params else {}
+    if "workspace_id" in params:
+        fn(workspace_id=workspace_id, task_id=task_id, **kwargs)
+    else:
+        fn(task_id, **kwargs)
+
+
 def _render_deadline_rows(tasks: list[dict], ws_name_map: dict[str, str], prefix: str) -> None:
     for t in tasks:
         with st.container(border=True):
@@ -167,7 +380,7 @@ def _render_deadline_rows(tasks: list[dict], ws_name_map: dict[str, str], prefix
                 f'<div class="deadline-item-sub">'
                 f'{priority_badge_html(t.get("priority", "medium"))}'
                 f'{badge_html(ws_label, "tag-ws")}'
-                f'  ·  📅 {t.get("deadline") or "—"}'
+                f'  ·  📅 {_fmt_date(t.get("deadline"))}'
                 f'</div>',
                 unsafe_allow_html=True,
             )
@@ -178,6 +391,98 @@ def _render_deadline_rows(tasks: list[dict], ws_name_map: dict[str, str], prefix
                 use_container_width=True,
             ):
                 task_service.complete_task(t["workspace_id"], t["id"])
+                st.rerun()
+
+
+def _render_pending_proposals(
+    ws_name_map: dict[str, str],
+    prefix: str,
+    session_id: str | None = None,
+) -> None:
+    """Hien thi cac the de xuat cho duyet 1 cham (M10.3) gon dep kieu Notion."""
+    prop_fb = st.session_state.pop("prop_feedback", None)
+    if prop_fb:
+        fb_kind, fb_msg = prop_fb
+        if fb_kind == "success":
+            st.success(fb_msg)
+        else:
+            st.error(fb_msg)
+
+    pending = proposal_service.list_pending_proposals(session_id=session_id)
+    if not pending:
+        return
+
+    st.markdown(
+        f'<div class="notion-section-title">{tr("prop_section_title")} ({len(pending)})</div>',
+        unsafe_allow_html=True,
+    )
+    for item in pending:
+        pid = item["id"]
+        kind = item["kind"]
+        pl = item["payload"]
+        ws_label = ws_name_map.get(pl.get("workspace_id", ""), pl.get("workspace_id", ""))
+        title_safe = html.escape(str(pl.get("title", "")))
+        reason_raw = (item.get("reason") or "").strip()
+        reason_html = (
+            f'<div class="prop-card-reason">{html.escape(reason_raw)}</div>'
+            if reason_raw
+            else ""
+        )
+
+        if kind == "create_task":
+            accent = "#2383E2"
+            icon = "☑️"
+            time_txt = f"📅 {_fmt_date(pl.get('deadline'))}"
+            meta_html = (
+                f'{badge_html(tr("prop_kind_task"), "tag-ws")}'
+                f'{priority_badge_html(pl.get("priority", "medium"))}'
+                f'{badge_html(ws_label, "tag-ws")}'
+                f'<span class="prop-card-time">{time_txt}</span>'
+            )
+        else:
+            accent = "#9B51E0"
+            icon = "📅"
+            time_txt = f"🕒 {_fmt_dt(pl.get('start_time'))} → {_fmt_dt(pl.get('end_time'))}"
+            meta_html = (
+                f'{badge_html(tr("prop_kind_cal"), "tag-ws")}'
+                f'{badge_html(ws_label, "tag-ws")}'
+                f'<span class="prop-card-time">{time_txt}</span>'
+            )
+
+        with st.container(border=True):
+            c_info, c_ok, c_no = st.columns([4.8, 1.15, 0.52], vertical_alignment="center")
+            c_info.markdown(
+                f'<div class="prop-card-wrap" style="--prop-accent:{accent};">'
+                f'<div class="prop-card-title">{icon} {title_safe}</div>'
+                f'<div class="prop-card-meta">{meta_html}</div>'
+                f'{reason_html}'
+                f'</div>',
+                unsafe_allow_html=True,
+            )
+
+            if c_ok.button(
+                tr("prop_approve_btn"),
+                key=f"{prefix}_ok_{pid}",
+                type="primary",
+                use_container_width=True,
+            ):
+                try:
+                    proposal_service.approve_proposal(pid)
+                    st.session_state["prop_feedback"] = (
+                        "success",
+                        f"{tr('prop_approved_ok')}: **{pl.get('title', '')}**",
+                    )
+                    st.rerun()
+                except Exception as exc:
+                    st.session_state["prop_feedback"] = ("error", str(exc))
+                    st.rerun()
+
+            if c_no.button(
+                tr("prop_dismiss_btn"),
+                key=f"{prefix}_no_{pid}",
+                use_container_width=True,
+            ):
+                proposal_service.dismiss_proposal(pid)
                 st.rerun()
 
 
@@ -217,7 +522,7 @@ with st.sidebar:
             st.session_state["ui_theme_mode"] = "light" if is_dark else "dark"
             st.rerun()
 
-    # 1. GLOBAL SEARCH (Go xong bam Enter la tim ngay, khong khung form thua)
+    # 1. GLOBAL SEARCH
     def _on_sidebar_search() -> None:
         q = st.session_state.get("sidebar_search_box", "").strip()
         if q:
@@ -239,6 +544,7 @@ with st.sidebar:
         ("tasks", f"{tr('nav_tasks')}{inbox_suffix}"),
         ("schedule", tr("nav_schedule")),
         ("subject", tr("nav_subject")),
+        ("memory", tr("nav_memory")),
     ]
     st.markdown(f'<div class="sidebar-group-label">{tr("nav_group")}</div>', unsafe_allow_html=True)
     for page_key, label in nav_items:
@@ -256,7 +562,7 @@ with st.sidebar:
 
     st.divider()
 
-    # 2. QUICK CAPTURE (Ghi chu nhanh + Nho Agent phan loai)
+    # 2. QUICK CAPTURE
     base_qn_title = tr("quick_notes_title")
     qn_title = f"{base_qn_title} ({len(quick_notes)})" if quick_notes else base_qn_title
     with st.expander(qn_title, expanded=bool(quick_notes)):
@@ -286,7 +592,7 @@ with st.sidebar:
             ):
                 lines = [
                     "Hãy phân loại các ghi chú nhanh (Quick Capture) sau vào đúng workspace "
-                    "bằng cách tạo task phù hợp, sau đó gọi `mark_quick_note_processed_tool` "
+                    "bằng cách đề xuất task phù hợp, sau đó gọi `mark_quick_note_processed_tool` "
                     "cho từng ghi chú đã xử lý xong:"
                 ]
                 for qn in quick_notes:
@@ -330,7 +636,7 @@ with st.sidebar:
                 unsafe_allow_html=True,
             )
 
-        # 1. Giao dien (Ngon ngu & Font)
+        # 1. Giao dien (Ngon ngu, Font & Focus Mode)
         _sec_lbl(tr("settings_sec_appearance"), top_margin="0.05rem")
         lang_choice = st.radio(
             tr("lang_label"),
@@ -354,6 +660,17 @@ with st.sidebar:
         )
         if font_choice != st.session_state["ui_font_mode"]:
             st.session_state["ui_font_mode"] = font_choice
+            st.rerun()
+
+        cur_focus = memory_service.get_prefs().get("focus_mode", False)
+        new_focus = st.toggle(
+            tr("focus_mode_label"),
+            value=cur_focus,
+            help=tr("focus_mode_help"),
+            key="focus_mode_toggle",
+        )
+        if new_focus != cur_focus:
+            memory_service.set_focus_mode(new_focus)
             st.rerun()
 
         # 2. The thong so he thong gon 1 khoi kieu Notion
@@ -471,7 +788,7 @@ with st.sidebar:
             )
 
         # 4. 2 nut he thong xep ngang gon gang
-        st.markdown(f'<div style="height:0.55rem;"></div>', unsafe_allow_html=True)
+        st.markdown('<div style="height:0.55rem;"></div>', unsafe_allow_html=True)
         sys_c1, sys_c2 = st.columns(2, gap="small")
         with sys_c1:
             if st.button(tr("refresh_short"), key="sidebar_refresh", use_container_width=True):
@@ -547,7 +864,7 @@ if active_page == "search":
                         st.caption(hf["snippet"])
 
 # ==============================================================================
-# PAGE 1: TONG QUAN (HOME + BRIEFING + CAROUSEL + WORKSPACE & PROJECT WIKI)
+# PAGE 1: TONG QUAN (HOME + BRIEFING + PROPOSALS + CAROUSEL + PROJECT WIKI)
 # ==============================================================================
 elif active_page == "overview":
     selected_ws_id = st.session_state.get("selected_workspace_id")
@@ -756,7 +1073,7 @@ elif active_page == "overview":
                         "1) Lịch hôm nay (kiểm tra cả Google Calendar nếu có), "
                         "2) Công việc quá hạn và deadline trong 3 ngày tới, "
                         "3) Các email thực sự quan trọng trong hộp thư Chính 48 giờ qua (nếu Gmail đã kết nối, tự bỏ qua quảng cáo/thông báo rác). "
-                        "Cuối bản tin, nếu phát hiện deadline hoặc lịch hẹn mới từ email, hãy đề xuất hành động cụ thể để tôi xác nhận."
+                        "Nếu phát hiện deadline hoặc lịch hẹn mới từ email, hãy gọi `propose_task_tool` hoặc `propose_schedule_block_tool` để đẩy thành thẻ chờ tôi bấm duyệt 1 chạm."
                     )
                 else:
                     brief_prompt = (
@@ -764,7 +1081,7 @@ elif active_page == "overview":
                         "1) Today's schedule (including Google Calendar if connected), "
                         "2) Overdue tasks and deadlines due within 3 days, "
                         "3) Important emails from the Primary inbox over the last 48 hours (if Gmail is connected; skip ads/noise). "
-                        "At the end, if any email contains a new deadline or event, propose concrete tasks/blocks for my confirmation."
+                        "If any email contains a new deadline or event, call `propose_task_tool` or `propose_schedule_block_tool` so I can approve them in 1 click."
                     )
                 st.session_state["selected_chat_agent"] = "student_agent"
                 st.session_state["pending_chat_prompt"] = brief_prompt
@@ -784,18 +1101,21 @@ elif active_page == "overview":
                     triage_prompt = (
                         "Hãy kiểm tra hộp thư Chính Gmail trong 48 giờ qua, tự lọc bỏ quảng cáo/thông báo rác, "
                         "đọc chi tiết những email quan trọng và phân loại thành: Cần hành động gấp, Deadline/Lịch hẹn, và Thông tin đáng chú ý. "
-                        "Nếu có hạn chót hoặc lịch mới, hãy đề xuất tạo task/lịch để tôi duyệt."
+                        "Với mỗi hạn chót hoặc lịch mới phát hiện, hãy gọi `propose_task_tool` hoặc `propose_schedule_block_tool` để tạo thẻ chờ tôi duyệt 1 chạm."
                     )
                 else:
                     triage_prompt = (
                         "Triage my Primary Gmail inbox from the last 48 hours. Ignore promotional/automated noise, "
                         "read full details of important messages, and group them into: Urgent / Action Required, Deadlines & Events, and Worth Knowing. "
-                        "Propose any new tasks or calendar blocks for my approval."
+                        "For each new deadline or event found, call `propose_task_tool` or `propose_schedule_block_tool` to queue 1-click approval cards."
                     )
                 st.session_state["selected_chat_agent"] = "student_agent"
                 st.session_state["pending_chat_prompt"] = triage_prompt
                 st.session_state["active_page"] = "chat"
                 st.rerun()
+
+        # The de xuat cho duyet 1 cham
+        _render_pending_proposals(ws_name_map, prefix="ov_prop")
 
         if inbox_files:
             render_callout(
@@ -911,7 +1231,7 @@ elif active_page == "overview":
                 render_callout(tr("no_overdue"), variant="muted")
 
 # ==============================================================================
-# PAGE 2: CHAT AI AGENTS (LUU LICH SU SQLITE + GOI Y NHANH)
+# PAGE 2: CHAT AI AGENTS (LUU LICH SU SQLITE + GOI Y NHANH + PROPOSALS)
 # ==============================================================================
 elif active_page == "chat":
     render_page_header(
@@ -972,6 +1292,7 @@ elif active_page == "chat":
 
     with s_col3:
         if st.button(tr("del_session"), key=f"del_chat_{selected_agent}", use_container_width=True):
+            proposal_service.delete_proposals_for_session(current_sid)
             chat_service.delete_chat_session(current_sid)
             st.session_state["active_chat_sessions"].pop(selected_agent, None)
             st.rerun()
@@ -982,10 +1303,10 @@ elif active_page == "chat":
     prompts_list = QUICK_PROMPTS[cur_lang][selected_agent]
 
     if not messages:
-        st.caption(tr("quick_prompts_hint"))
-        q_cols = st.columns(len(prompts_list))
-        for idx, (q_col, q_text) in enumerate(zip(q_cols, prompts_list)):
-            if q_col.button(q_text, key=f"qp_{selected_agent}_{idx}", use_container_width=True):
+        st.markdown(f'<div class="qp-header">{tr("quick_prompts_hint")}</div>', unsafe_allow_html=True)
+        q_cols = st.columns(len(prompts_list), gap="small")
+        for idx, (q_col, (q_icon, q_text)) in enumerate(zip(q_cols, prompts_list)):
+            if q_col.button(f"{q_icon}  {q_text}", key=f"qp_{selected_agent}_{idx}", use_container_width=True):
                 st.session_state["pending_chat_prompt"] = q_text
                 st.rerun()
 
@@ -996,6 +1317,9 @@ elif active_page == "chat":
             if tools_used:
                 with st.expander(f"🛠️ {len(tools_used)} tools", expanded=False):
                     st.code(", ".join(tools_used), language="text")
+
+    # Chi hien thi the de xuat thuoc phien chat hien tai
+    _render_pending_proposals(ws_name_map, prefix="chat_prop", session_id=current_sid)
 
     typed_prompt = st.chat_input(f"{tr('chat_placeholder')} {selected_agent}...")
     pending_prompt = st.session_state.pop("pending_chat_prompt", None)
@@ -1010,11 +1334,12 @@ elif active_page == "chat":
 
         with st.chat_message("assistant"):
             with st.spinner(tr("thinking")):
+                proposal_service.set_active_session_id(current_sid)
                 try:
                     client = _get_client(selected_agent)
                     result = client.send_message(
                         session_id=current_sid,
-                        user_text=active_prompt,
+                        user_text=memory_service.inject_context_into_prompt(active_prompt, lang=cur_lang),
                         prior_messages=prior_msgs,
                     )
                     reply = result["reply"]
@@ -1022,6 +1347,8 @@ elif active_page == "chat":
                 except Exception as exc:
                     reply = f"⚠️ Error: `{exc}`"
                     tools_used = []
+                finally:
+                    proposal_service.set_active_session_id(None)
 
             chat_service.append_chat_message(
                 current_sid,
@@ -1033,7 +1360,7 @@ elif active_page == "chat":
         st.rerun()
 
 # ==============================================================================
-# PAGE 3: CONG VIEC (KANBAN + INLINE TABLE) & HANDOFF INBOX
+# PAGE 3: CONG VIEC (KANBAN 3 COT ACTIVE + ARCHIVE HOAN THANH + TABLE) & HANDOFF
 # ==============================================================================
 elif active_page == "tasks":
     render_page_header(
@@ -1120,17 +1447,21 @@ elif active_page == "tasks":
     if priority_filter != "(All)":
         all_tasks = [t for t in all_tasks if t.get("priority") == priority_filter]
 
+    active_tasks = [t for t in all_tasks if t.get("status") != "done"]
+    done_tasks = [t for t in all_tasks if t.get("status") == "done"]
+
     st.write("")
 
     if not all_tasks:
         render_callout("No tasks yet.", variant="muted")
 
     elif view_mode == "🗂️ Kanban":
-        statuses = ["todo", "in_progress", "blocked", "done"]
-        k_cols = st.columns(4, gap="small")
+        # 3 cot cong viec dang xu ly de khong gian thoang & tap trung
+        statuses = ["todo", "in_progress", "blocked"]
+        k_cols = st.columns(3, gap="medium")
 
         for col, st_key in zip(k_cols, statuses):
-            col_tasks = [t for t in all_tasks if t.get("status") == st_key]
+            col_tasks = [t for t in active_tasks if t.get("status") == st_key]
             with col:
                 st.markdown(
                     f'<div class="kanban-col-header">'
@@ -1140,15 +1471,15 @@ elif active_page == "tasks":
                     unsafe_allow_html=True,
                 )
                 if not col_tasks:
-                    st.caption("—")
+                    st.markdown('<div class="kanban-empty-slot">—</div>', unsafe_allow_html=True)
                 for t in col_tasks:
                     with st.container(border=True):
                         ws_label = ws_name_map.get(t["workspace_id"], t["workspace_id"])
                         st.markdown(
-                            f'<div class="kanban-card-title">#{t["id"]} {t["title"]}</div>'
+                            f'<div class="kanban-card-title">#{t["id"]} {html.escape(str(t["title"]))}</div>'
                             f'<div>{priority_badge_html(t.get("priority", "medium"))}'
                             f'{badge_html(ws_label, "tag-ws")}</div>'
-                            f'<div class="kanban-card-meta">📅 {t.get("deadline") or "—"}</div>',
+                            f'<div class="kanban-card-meta">📅 {_fmt_date(t.get("deadline"))}</div>',
                             unsafe_allow_html=True,
                         )
                         st.write("")
@@ -1160,76 +1491,137 @@ elif active_page == "tasks":
                             if b2.button("✔️", key=f"kb_done_{t['id']}", use_container_width=True):
                                 update_task_from_ui(t["workspace_id"], t["id"], status="done")
                                 st.rerun()
-                        elif st_key in ("in_progress", "blocked"):
+                        else:
                             if st.button("✔️", key=f"kb_fin_{t['id']}", use_container_width=True):
                                 update_task_from_ui(t["workspace_id"], t["id"], status="done")
                                 st.rerun()
-                        else:
-                            if st.button("↩️", key=f"kb_reopen_{t['id']}", use_container_width=True):
-                                update_task_from_ui(t["workspace_id"], t["id"], status="todo")
+
+        # Gom cac task da hoan thanh vao 1 khoi thu gon gon gang ben duoi
+        if done_tasks:
+            st.write("")
+            done_exp_label = (
+                f"✅ Đã hoàn thành ({len(done_tasks)})"
+                if cur_lang == "vi"
+                else f"✅ Completed ({len(done_tasks)})"
+            )
+            clear_btn_label = (
+                "🧹 Dọn tất cả đã xong"
+                if cur_lang == "vi"
+                else "🧹 Clear all completed"
+            )
+            with st.expander(done_exp_label, expanded=False):
+                ch_l, ch_r = st.columns([4.2, 1.5])
+                if ch_r.button(clear_btn_label, key="clear_all_done_tasks", use_container_width=True):
+                    for dt_item in done_tasks:
+                        try:
+                            _safe_delete_task(dt_item["workspace_id"], int(dt_item["id"]))
+                        except Exception:
+                            pass
+                    st.rerun()
+
+                for t in done_tasks:
+                    ws_label = ws_name_map.get(t["workspace_id"], t["workspace_id"])
+                    with st.container(border=True):
+                        dc1, dc2, dc3 = st.columns([5.2, 0.7, 0.7], vertical_alignment="center")
+                        dc1.markdown(
+                            f'<div class="done-row-title">#{t["id"]} {html.escape(str(t["title"]))}</div>'
+                            f'<div class="done-row-meta">'
+                            f'{badge_html(ws_label, "tag-ws")}'
+                            f'<span>📅 {_fmt_date(t.get("deadline"))}</span>'
+                            f'</div>',
+                            unsafe_allow_html=True,
+                        )
+                        if dc2.button(
+                            "↩️",
+                            key=f"kb_reopen_{t['id']}",
+                            help="Mở lại" if cur_lang == "vi" else "Reopen",
+                            use_container_width=True,
+                        ):
+                            update_task_from_ui(t["workspace_id"], t["id"], status="todo")
+                            st.rerun()
+                        if dc3.button(
+                            "🗑️",
+                            key=f"kb_del_done_{t['id']}",
+                            help="Xóa" if cur_lang == "vi" else "Delete",
+                            use_container_width=True,
+                        ):
+                            try:
+                                _safe_delete_task(t["workspace_id"], int(t["id"]))
                                 st.rerun()
+                            except Exception as exc:
+                                st.error(str(exc))
 
     else:
-        editable_rows = [
-            {
-                "id": t["id"],
-                "workspace_id": t["workspace_id"],
-                "title": t["title"],
-                "priority": t.get("priority") or "medium",
-                "status": t.get("status") or "todo",
-                "deadline": t.get("deadline") or "",
-            }
-            for t in all_tasks
-        ]
-        edited_rows = st.data_editor(
-            editable_rows,
-            use_container_width=True,
-            hide_index=True,
-            num_rows="fixed",
-            column_config={
-                "id": st.column_config.NumberColumn("ID", disabled=True, width="small"),
-                "workspace_id": st.column_config.TextColumn("Workspace", disabled=True),
-                "title": st.column_config.TextColumn("Title", width="large", required=True),
-                "priority": st.column_config.SelectboxColumn(
-                    "Priority", options=["low", "medium", "high", "urgent"], required=True
-                ),
-                "status": st.column_config.SelectboxColumn(
-                    "Status", options=list(STATUS_LABELS.keys()), required=True
-                ),
-                "deadline": st.column_config.TextColumn("Deadline (YYYY-MM-DD)"),
-            },
-            key="tasks_inline_editor",
+        hide_done = st.checkbox(
+            "Ẩn task đã hoàn thành" if cur_lang == "vi" else "Hide completed tasks",
+            value=True,
+            key="table_hide_done_tasks",
         )
+        table_tasks = active_tasks if hide_done else all_tasks
 
-        if st.button("💾 Save Table", type="primary"):
-            orig_by_id = {r["id"]: r for r in editable_rows}
-            changed_count = 0
-            errors: list[str] = []
-            for row in edited_rows:
-                orig = orig_by_id.get(row["id"])
-                if not orig or row == orig:
-                    continue
-                try:
-                    update_task_from_ui(
-                        workspace_id=row["workspace_id"],
-                        task_id=int(row["id"]),
-                        title=row["title"] if row["title"] != orig["title"] else None,
-                        priority=row["priority"] if row["priority"] != orig["priority"] else None,
-                        status=row["status"] if row["status"] != orig["status"] else None,
-                        deadline=row["deadline"] if row["deadline"] != orig["deadline"] else None,
-                    )
-                    changed_count += 1
-                except Exception as exc:
-                    errors.append(f"Task #{row['id']}: {exc}")
+        if not table_tasks:
+            render_callout("No active tasks.", variant="muted")
+        else:
+            editable_rows = [
+                {
+                    "id": t["id"],
+                    "workspace_id": t["workspace_id"],
+                    "title": t["title"],
+                    "priority": t.get("priority") or "medium",
+                    "status": t.get("status") or "todo",
+                    "deadline": _fmt_date(t.get("deadline")) if t.get("deadline") else "",
+                }
+                for t in table_tasks
+            ]
+            edited_rows = st.data_editor(
+                editable_rows,
+                use_container_width=True,
+                hide_index=True,
+                num_rows="fixed",
+                column_config={
+                    "id": st.column_config.NumberColumn("ID", disabled=True, width="small"),
+                    "workspace_id": st.column_config.TextColumn("Workspace", disabled=True),
+                    "title": st.column_config.TextColumn("Title", width="large", required=True),
+                    "priority": st.column_config.SelectboxColumn(
+                        "Priority", options=["low", "medium", "high", "urgent"], required=True
+                    ),
+                    "status": st.column_config.SelectboxColumn(
+                        "Status", options=list(STATUS_LABELS.keys()), required=True
+                    ),
+                    "deadline": st.column_config.TextColumn("Deadline (YYYY-MM-DD)"),
+                },
+                key="tasks_inline_editor",
+            )
 
-            if errors:
-                for err in errors:
-                    st.error(err)
-            elif changed_count:
-                st.success(f"Saved {changed_count} change(s).")
-                st.rerun()
-            else:
-                st.info("No changes.")
+            if st.button("💾 Save Table", type="primary"):
+                orig_by_id = {r["id"]: r for r in editable_rows}
+                changed_count = 0
+                errors: list[str] = []
+                for row in edited_rows:
+                    orig = orig_by_id.get(row["id"])
+                    if not orig or row == orig:
+                        continue
+                    try:
+                        update_task_from_ui(
+                            workspace_id=row["workspace_id"],
+                            task_id=int(row["id"]),
+                            title=row["title"] if row["title"] != orig["title"] else None,
+                            priority=row["priority"] if row["priority"] != orig["priority"] else None,
+                            status=row["status"] if row["status"] != orig["status"] else None,
+                            deadline=row["deadline"] if row["deadline"] != orig["deadline"] else None,
+                        )
+                        changed_count += 1
+                    except Exception as exc:
+                        errors.append(f"Task #{row['id']}: {exc}")
+
+                if errors:
+                    for err in errors:
+                        st.error(err)
+                elif changed_count:
+                    st.success(f"Saved {changed_count} change(s).")
+                    st.rerun()
+                else:
+                    st.info("No changes.")
 
 # ==============================================================================
 # PAGE 4: LICH HOC & GOOGLE CALENDAR (NOTION CALENDAR + CUSTOM COLOR CATEGORIES)
@@ -1261,7 +1653,6 @@ elif active_page == "schedule":
             return tr("cal_cat_none")
         return f"● {cat_by_id[cid]['name']}"
 
-    # Thanh dieu khien gon 1 hang kieu Notion
     bar_l, bar_m, bar_r = st.columns([1.8, 2.0, 1.5])
     with bar_l:
         cal_view = st.radio(
@@ -1272,36 +1663,35 @@ elif active_page == "schedule":
             label_visibility="collapsed",
             key="schedule_view_mode",
         )
-        with bar_m:
-            if cal_status["google_token_authorized"]:
-                include_google = st.checkbox(
-                    tr("include_google"),
-                    value=True,
-                )
-            elif cal_status["google_credentials_found"]:
-                include_google = False
-                if st.button(tr("cal_connect_btn"), key="page_connect_gcal", use_container_width=True):
-                    try:
-                        calendar_service.connect_google_calendar()
-                        st.session_state["cal_feedback"] = ("success", tr("cal_connected_ok"))
-                        st.session_state["cal_nonce"] = st.session_state.get("cal_nonce", 0) + 1
-                        st.rerun()
-                    except Exception as exc:
-                        st.error(str(exc))
-            else:
-                include_google = st.checkbox(
-                    tr("include_google"),
-                    value=False,
-                    disabled=True,
-                    help=tr("cal_no_creds"),
-                )
+    with bar_m:
+        if cal_status["google_token_authorized"]:
+            include_google = st.checkbox(
+                tr("include_google"),
+                value=True,
+            )
+        elif cal_status["google_credentials_found"]:
+            include_google = False
+            if st.button(tr("cal_connect_btn"), key="page_connect_gcal", use_container_width=True):
+                try:
+                    calendar_service.connect_google_calendar()
+                    st.session_state["cal_feedback"] = ("success", tr("cal_connected_ok"))
+                    st.session_state["cal_nonce"] = st.session_state.get("cal_nonce", 0) + 1
+                    st.rerun()
+                except Exception as exc:
+                    st.error(str(exc))
+        else:
+            include_google = st.checkbox(
+                tr("include_google"),
+                value=False,
+                disabled=True,
+                help=tr("cal_no_creds"),
+            )
     with bar_r:
         if cal_view == "grid":
             if st.button(tr("cal_manage_cats"), key="toggle_cat_mgr", use_container_width=True):
                 st.session_state["show_cat_mgr"] = not st.session_state.get("show_cat_mgr", False)
                 st.rerun()
 
-    # Dai chu thich mau danh muc cua nguoi dung (tu dong cap nhat theo ten & mau da dat)
     if cal_view == "grid" and categories:
         legend_fg = "#9B9A97" if is_dark_theme else "#787774"
         legend_items = "".join(
@@ -1316,12 +1706,10 @@ elif active_page == "schedule":
             unsafe_allow_html=True,
         )
 
-    # Khung quan ly Danh muc mau tuy chon (Them / Doi mau / Doi ten / Xoa)
     if cal_view == "grid" and st.session_state.get("show_cat_mgr", False):
         with st.container(border=True):
             st.markdown(f"**{tr('cal_manage_cats')}**")
 
-            # Them danh muc moi
             ac1, ac2, ac3 = st.columns([0.55, 3.2, 1.0])
             new_cat_color = ac1.color_picker(
                 "Color", value="#3B82F6", label_visibility="collapsed", key="new_cat_color"
@@ -1340,7 +1728,6 @@ elif active_page == "schedule":
                 except Exception as exc:
                     st.error(str(exc))
 
-            # Sua / xoa tung danh muc hien co
             for cat in categories:
                 cid = cat["id"]
                 ec1, ec2, ec3, ec4 = st.columns([0.55, 3.2, 0.5, 0.5])
@@ -1376,7 +1763,6 @@ elif active_page == "schedule":
                 variant="warn",
             )
         else:
-            # Thanh doi mau nhanh khi nguoi dung bam vao 1 su kien bat ky tren lich
             picked_ev = st.session_state.get("cal_selected_event")
             if picked_ev:
                 with st.container(border=True):
@@ -1423,7 +1809,6 @@ elif active_page == "schedule":
                         st.session_state.pop("cal_selected_event", None)
                         st.rerun()
 
-            # Form tao lich nhanh khi nguoi dung boi den 1 khoang trong tren lich
             quick_slot = st.session_state.get("cal_quick_slot")
             if quick_slot:
                 q_start, q_end = quick_slot
@@ -1773,7 +2158,7 @@ elif active_page == "schedule":
             st.error(str(exc))
 
 # ==============================================================================
-# PAGE 5: MON HOC CHUYEN NGANH (UPLOAD + XOA FILE + FORMAT TIEN DO CHUONG)
+# PAGE 5: MON HOC CHUYEN NGANH (UPLOAD + L0/L1/L2 INDEX + TIEN DO CHUONG)
 # ==============================================================================
 elif active_page == "subject":
     render_page_header(
@@ -1819,8 +2204,9 @@ elif active_page == "subject":
                     except Exception as exc:
                         st.error(f"{uf.name}: {exc}")
                 if saved_names:
+                    subject_index_service.sync_subject_index(sub_id, force=False)
                     st.session_state["uploader_nonce"] += 1
-                    st.success(f"Uploaded: {', '.join(saved_names)}")
+                    st.success(f"Uploaded & indexed: {', '.join(saved_names)}")
                     st.rerun()
 
             docs = subject_service.list_source_documents(sub_id)
@@ -1830,9 +2216,38 @@ elif active_page == "subject":
                     dc1.markdown(f"📄 `{doc['filename']}` · *{doc['size_kb']} KB*")
                     if dc2.button("🗑️", key=f"del_src_{sub_id}_{doc['filename']}"):
                         workspace_admin_service.delete_subject_file(sub_id, "sources", doc["filename"])
+                        subject_index_service.sync_subject_index(sub_id, force=False)
                         st.rerun()
             else:
                 render_callout("No source files yet.", variant="muted")
+
+            # Khoi chi muc L0/L1 (M10.2)
+            idx_data = subject_index_service.get_l0_index(sub_id)
+            ih1, ih2 = st.columns([1.7, 2.3])
+            ih1.markdown(
+                f'<div class="notion-section-title">{tr("idx_title")} ({idx_data["file_count"]})</div>',
+                unsafe_allow_html=True,
+            )
+            if ih2.button(tr("idx_sync_btn"), key=f"sync_idx_{sub_id}", use_container_width=True):
+                subject_index_service.sync_subject_index(sub_id, force=True)
+                st.success(tr("idx_synced_ok"))
+                st.rerun()
+
+            if idx_data["files"]:
+                with st.expander(tr("idx_inspect_exp"), expanded=False):
+                    for it in idx_data["files"]:
+                        st.markdown(
+                            f"- **`{it['filename']}`** *({it['unit_count']} {it['unit_label']})*: "
+                            f"{it['l0_abstract']}"
+                        )
+                    st.divider()
+                    picked_idx_file = st.selectbox(
+                        tr("idx_pick_file"),
+                        options=[it["filename"] for it in idx_data["files"]],
+                        key=f"pick_l1_{sub_id}",
+                    )
+                    if picked_idx_file:
+                        st.markdown(subject_index_service.get_l1_overview(sub_id, picked_idx_file))
 
         with sc2:
             st.markdown('<div class="notion-section-title">Chapter Progress</div>', unsafe_allow_html=True)
@@ -1884,3 +2299,64 @@ elif active_page == "subject":
                 st.markdown("</div>", unsafe_allow_html=True)
         else:
             render_callout("No confirmed notes yet.", variant="muted")
+
+# ==============================================================================
+# PAGE 6: HO SO CA NHAN & BO NHO AGENT (M10.1)
+# ==============================================================================
+elif active_page == "memory":
+    render_page_header(
+        breadcrumb="AI Workbench / Memory",
+        title=tr("memory_title"),
+        subtitle=tr("memory_sub"),
+    )
+
+    tab_prof, tab_mem = st.tabs([tr("memory_profile_tab"), tr("memory_items_tab")])
+
+    with tab_prof:
+        cur_profile = memory_service.get_profile(lang=cur_lang)
+        edited_profile = st.text_area(
+            "profile.md",
+            value=cur_profile,
+            height=300,
+            label_visibility="collapsed",
+            key="memory_profile_editor",
+        )
+        if st.button(tr("memory_save_profile"), type="primary", key="btn_save_profile"):
+            memory_service.save_profile(edited_profile)
+            st.success(tr("memory_profile_saved"))
+            st.rerun()
+
+    with tab_mem:
+        with st.form("add_memory_form", clear_on_submit=True):
+            mc1, mc2, mc3 = st.columns([3.2, 1.2, 1.1])
+            m_text = mc1.text_input(
+                "Memory",
+                placeholder=tr("memory_add_ph"),
+                label_visibility="collapsed",
+            )
+            m_cat = mc2.selectbox(
+                "Category",
+                options=["preference", "schedule", "study", "project", "general"],
+                label_visibility="collapsed",
+            )
+            if mc3.form_submit_button(tr("memory_add_btn"), type="primary", use_container_width=True):
+                if m_text.strip():
+                    memory_service.add_memory(m_text.strip(), category=m_cat, source="user")
+                    st.rerun()
+
+        memories = memory_service.list_memories()
+        if not memories:
+            render_callout(tr("memory_empty"), variant="muted")
+        else:
+            for item in memories:
+                with st.container(border=True):
+                    r1, r2 = st.columns([6, 0.7])
+                    r1.markdown(
+                        f'{badge_html(item.get("category", "general"), "tag-ws")} '
+                        f' {item["content"]}',
+                        unsafe_allow_html=True,
+                    )
+                    r1.caption(f"{item.get('source', 'user')} · {_fmt_dt(item.get('created_at'))}")
+                    if r2.button("✕", key=f"del_mem_{item['id']}", use_container_width=True):
+                        memory_service.delete_memory(item["id"])
+                        st.rerun()

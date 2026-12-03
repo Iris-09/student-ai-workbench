@@ -1,38 +1,34 @@
+# Environment & Secrets
+.env
+.env.*
+.streamlit/secrets.toml
+data/secrets/
+*.token.json
+credentials.json
+token.json
 
-# Python environment
+# Python & Virtual Environment
 .venv/
+venv/
 __pycache__/
 *.py[cod]
+*.egg-info/
+.pytest_cache/
 
-# Secrets
-.env
-data/credentials/
-credentials.json
-token.json
-
-# Local databases
-data/db/*.db
-data/db/*.db-shm
-data/db/*.db-wal
-data/db/backups/
-
-# Temporary files
-.adk/
-.DS_Store
-
-# Local handoff reports
+# Personal Local Data (SQLite, Memory, Indexes, Proposals, Uploads)
+data/db/
+data/memory/
+data/subject_index/
+data/proposals/
+data/workspaces/
+data/subjects/
 data/handoff/inbox/*.json
-data/handoff/processed/*.json
-data/handoff/rejected/*.json
+data/handoff/processed/
+data/handoff/rejected/
 
-# Subject workspace personal documents (tranh day file giao trinh nang len Git)
-workspaces/*/sources/*.pdf
-workspaces/*/sources/*.docx
-workspaces/*/sources/*.pptx
-workspaces/*/confirmed_notes/*.md
-workspaces/*/exercises/*.md
-
-# Google Calendar OAuth secrets (tuyet doi khong day len Git)
-data/secrets/
-credentials.json
-token.json
+# Logs & OS/IDE Junk
+*.log
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/

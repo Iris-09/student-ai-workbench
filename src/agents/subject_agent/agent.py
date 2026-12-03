@@ -1,5 +1,11 @@
 from __future__ import annotations
 
+from src.agents.subject_agent.index_tools import (
+    list_subject_index_l0_tool,
+    read_subject_detail_l2_tool,
+    read_subject_overview_l1_tool,
+    search_subject_sources_tool,
+)
 import sys
 from pathlib import Path
 
@@ -72,5 +78,5 @@ root_agent = Agent(
         "giải thích bài tập từng bước, lưu ghi chú đã xác nhận và xuất báo cáo tiến độ học tập."
     ),
     instruction=SUBJECT_AGENT_INSTRUCTION,
-    tools=SUBJECT_TOOLS,
+    tools=[*SUBJECT_TOOLS, list_subject_index_l0_tool, read_subject_overview_l1_tool, read_subject_detail_l2_tool, search_subject_sources_tool]
 )
