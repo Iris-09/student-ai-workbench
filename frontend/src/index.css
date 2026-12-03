@@ -1,0 +1,246 @@
+@import url("https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=Inter:wght@400;500;600;700&display=swap");
+@import "tailwindcss";
+
+@custom-variant dark (&:where(.dark, .dark *));
+
+@layer base {
+  :root {
+    color-scheme: light;
+    --bg-main: #ffffff;
+    --bg-sidebar: #fbfbfa;
+    --bg-card: #ffffff;
+    --bg-hover: #f1f1ef;
+    --border-subtle: rgba(55, 53, 47, 0.1);
+    --text-primary: #2f2e2a;
+    --text-muted: #787774;
+    --accent: #2383e2;
+  }
+
+  .dark {
+    color-scheme: dark;
+    --bg-main: #191919;
+    --bg-sidebar: #202020;
+    --bg-card: #202020;
+    --bg-hover: #2a2a2a;
+    --border-subtle: rgba(255, 255, 255, 0.07);
+    --text-primary: #e6e6e6;
+    --text-muted: #9b9a97;
+    --accent: #2383e2;
+  }
+
+  body {
+    margin: 0;
+    background-color: var(--bg-main);
+    color: var(--text-primary);
+    font-family: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+    -webkit-font-smoothing: antialiased;
+  }
+
+  body.font-mono-mode {
+    font-family: "IBM Plex Mono", ui-monospace, SFMono-Regular, monospace;
+  }
+}
+
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+::-webkit-scrollbar-thumb {
+  background: rgba(155, 154, 151, 0.28);
+  border-radius: 99px;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: rgba(155, 154, 151, 0.48);
+}
+
+/* =========================================================
+   NOTION PROSE (Markdown cho Chat AI & Notes)
+   ========================================================= */
+.notion-prose {
+  font-family: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  font-size: 0.875rem;
+  line-height: 1.65;
+  color: var(--text-primary);
+  word-break: break-word;
+}
+.notion-prose p {
+  margin: 0.45rem 0;
+}
+.notion-prose p:first-child {
+  margin-top: 0;
+}
+.notion-prose p:last-child {
+  margin-bottom: 0;
+}
+.notion-prose h1,
+.notion-prose h2,
+.notion-prose h3 {
+  font-weight: 600;
+  margin-top: 1rem;
+  margin-bottom: 0.4rem;
+  line-height: 1.35;
+}
+.notion-prose h1 {
+  font-size: 1.15rem;
+}
+.notion-prose h2 {
+  font-size: 1.02rem;
+}
+.notion-prose h3 {
+  font-size: 0.92rem;
+}
+.notion-prose ul,
+.notion-prose ol {
+  margin: 0.45rem 0;
+  padding-left: 1.35rem;
+}
+.notion-prose ul {
+  list-style-type: disc;
+}
+.notion-prose ol {
+  list-style-type: decimal;
+}
+.notion-prose li {
+  margin: 0.2rem 0;
+}
+.notion-prose code {
+  font-family: "IBM Plex Mono", ui-monospace, monospace;
+  font-size: 0.8em;
+  background: var(--bg-hover);
+  padding: 0.12rem 0.35rem;
+  border-radius: 4px;
+}
+.notion-prose pre {
+  margin: 0.65rem 0;
+  padding: 0.75rem 0.9rem;
+  border-radius: 8px;
+  border: 1px solid var(--border-subtle);
+  background: var(--bg-sidebar);
+  overflow-x: auto;
+}
+.notion-prose pre code {
+  background: transparent;
+  padding: 0;
+  font-size: 0.78rem;
+}
+.notion-prose blockquote {
+  border-left: 3px solid var(--accent);
+  padding-left: 0.8rem;
+  margin: 0.55rem 0;
+  color: var(--text-muted);
+}
+.notion-prose table {
+  width: 100%;
+  border-collapse: collapse;
+  margin: 0.65rem 0;
+  font-size: 0.8rem;
+}
+.notion-prose th,
+.notion-prose td {
+  border: 1px solid var(--border-subtle);
+  padding: 0.4rem 0.6rem;
+  text-align: left;
+}
+.notion-prose th {
+  background: var(--bg-sidebar);
+  font-weight: 600;
+}
+.notion-prose a {
+  color: var(--accent);
+  text-decoration: underline;
+}
+
+/* =========================================================
+   NOTION CALENDAR THEME (FullCalendar v6)
+   ========================================================= */
+.notion-cal {
+  font-family: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif !important;
+}
+
+.notion-cal .fc {
+  --fc-border-color: var(--border-subtle);
+  --fc-page-bg-color: var(--bg-main);
+  --fc-neutral-bg-color: var(--bg-main);
+  --fc-today-bg-color: transparent;
+  --fc-now-indicator-color: #eb5757;
+  --fc-highlight-color: rgba(35, 131, 226, 0.14);
+  font-size: 0.78rem;
+}
+
+.notion-cal .fc-theme-standard .fc-scrollgrid {
+  border: none !important;
+}
+.notion-cal .fc-theme-standard td:last-child,
+.notion-cal .fc-theme-standard th:last-child {
+  border-right: none !important;
+}
+
+.notion-cal .fc-col-header-cell {
+  background: var(--bg-main);
+  border-top: none !important;
+  border-bottom: 1px solid var(--border-subtle) !important;
+  padding: 8px 0 !important;
+  font-weight: 500;
+}
+
+.notion-cal .fc-timegrid-slot-minor {
+  border-top-style: none !important;
+}
+
+.notion-cal .fc-timegrid-slot {
+  height: 2.15rem !important;
+}
+
+.notion-cal .fc-timegrid-axis-cushion,
+.notion-cal .fc-timegrid-slot-label-cushion {
+  font-size: 0.68rem;
+  font-weight: 500;
+  color: var(--text-muted);
+  padding-right: 10px !important;
+}
+
+.notion-cal .fc-timegrid-slot-label {
+  border-bottom: none !important;
+  border-right: 1px solid var(--border-subtle) !important;
+  vertical-align: top;
+}
+
+.notion-cal .fc-timegrid-now-indicator-line {
+  border-top-width: 1.5px !important;
+  border-color: #eb5757 !important;
+}
+
+.notion-cal .fc-timegrid-now-indicator-arrow {
+  border-color: #eb5757 !important;
+  border-top-color: transparent !important;
+  border-bottom-color: transparent !important;
+}
+
+.notion-cal .fc-v-event {
+  border-width: 0 0 0 3px !important;
+  border-radius: 6px !important;
+  padding: 4px 7px !important;
+  margin-right: 2px;
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.14);
+  transition: filter 0.12s ease, transform 0.12s ease;
+  cursor: pointer;
+}
+
+.notion-cal .fc-v-event:hover {
+  filter: brightness(1.08);
+}
+
+.notion-cal .fc-daygrid-event {
+  border-radius: 5px !important;
+  padding: 2px 6px !important;
+  border-width: 0 0 0 3px !important;
+  cursor: pointer;
+}
+
+.notion-cal .fc-event-main {
+  padding: 0 !important;
+  overflow: hidden;
+}

@@ -1,0 +1,54 @@
+name: Release AI Workbench
+
+on:
+  push:
+    tags:
+      - "v*"
+
+permissions:
+  contents: write
+
+jobs:
+  release-windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Install Python deps & Build Sidecar
+        shell: cmd
+        run: |
+          pip install -r requirements.txt pyinstaller
+          pyinstaller --noconfirm --onefile --clean --name workbench-backend-x86_64-pc-windows-msvc --add-data "templates;templates" --add-data "src\db\migrations;src\db\migrations" --collect-data src --collect-submodules uvicorn --collect-submodules api --collect-submodules src api\server_entry.py
+          if not exist frontend\src-tauri\binaries mkdir frontend\src-tauri\binaries
+          copy dist\workbench-backend-x86_64-pc-windows-msvc.exe frontend\src-tauri\binaries\
+
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+
+      - name: Setup Rust
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Install Frontend deps
+        working-directory: frontend
+        run: npm ci
+
+      - name: Build & Release Tauri App
+        uses: tauri-apps/tauri-action@v0
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+        with:
+          projectPath: frontend
+          tagName: v__VERSION__
+          releaseName: "AI Workbench v__VERSION__"
+          releaseBody: "Cập nhật phiên bản mới cho AI Workbench Desktop."
+          releaseDraft: false
+          prerelease: false

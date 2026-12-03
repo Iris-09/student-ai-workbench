@@ -1,57 +1,40 @@
-# 📘 User Guide — Personal Student AI Workbench (v0.10.0)
+# AI Workbench User Guide
 
-## 1. Starting, Stopping & Updating
-- **Launch the app:** Double-click **`launch_workbench.vbs`** to start the local server silently and open the UI in your browser.
-- **Stop the app cleanly:** Open **⚙️ Settings & System** in the bottom-left sidebar and click **🛑 Stop**.
-- **Update to the latest version:** Double-click **`update.bat`** to pull new code, install updated dependencies, and run database migrations while preserving all personal data.
+## 1. First-Time Installation & Setup
 
----
+1. Download and run `AI Workbench_x.x.x_x64-setup.exe`.
+2. If Windows displays the *"Windows protected your PC"* SmartScreen warning (standard for open-source applications without a commercial code-signing certificate), click **More info** and then **Run anyway**.
+3. On first launch, the **Onboarding Wizard** will prompt you for an API key:
+   * Obtain a free **Google Gemini API Key** from Google AI Studio.
+   * Paste the key into the input field and click **Save API Key & Continue**.
+   * Your API key, SQLite database, and study files are stored strictly locally on your machine at `%LOCALAPPDATA%\com.hoang.aiworkbench`.
 
-## 2. Sidebar Controls
-- **🔍 Global Search:** Type a keyword and press `Enter` to search across Tasks, Confirmed Notes, Quick Notes, and Handoff reports simultaneously.
-- **☀️ / 🌙 Theme Toggle:** Switch instantly between Dark Mode and Light Mode.
-- **📝 Quick Capture:** Jot down quick ideas or assignments, then click **✨ Triage with Agent** to let the AI turn them into proposed tasks under the right workspaces.
-- **⚙️ Settings & System:**
-  - Switch UI language (**Tiếng Việt / English**) and typography (**Mono / Sans**).
-  - Toggle **⚡ Focus Mode (Concise)**: enforces action-first responses, max 5 bullets per list, concrete minute estimates, and zero filler.
-  - Connect or disconnect **Google Calendar** and multiple **Gmail** accounts (e.g., personal + university).
+## 2. Navigating the Workspace
 
----
+* **Overview:** View progress bars for every subject and project, check deadlines due within 7 days, review overdue items, and approve pending AI suggestions. Click any subject card to jump directly to its study materials.
+* **AI Agents Chat:** Select an agent from the left sidebar (**Student Agent** for general planning or a **Subject Agent** for course-specific Q&A). When an agent proposes a new task or schedule block, a 1-click approval card appears at the bottom of the active session.
+* **Tasks & Handoff:** Organize, filter, and complete tasks across all workspaces.
+* **Schedule & Calendar:** View weekly or monthly schedules, manage study blocks, and monitor connected Google Calendar and Gmail status indicators in the sidebar footer.
+* **Subjects & Notes:**
+  * Click **Upload Source** to add `.pdf`, `.md`, `.txt`, `.docx`, or `.pptx` course files.
+  * Click **Sync Index** to generate L0/L1 structured summaries so agents can reference your materials accurately.
+  * Switch sub-tabs to inspect **Chapter Progress** and **Confirmed Notes**.
+* **Profile & Memory:** Edit your personal profile (`profile.md`) and review stored long-term memories used to personalize agent responses.
 
-## 3. Main Pages
+## 3. Keyboard Shortcuts & Quick Actions
 
-### 🏠 Overview
-- **✨ Daily Briefing:** Generates a concise summary of today's schedule, overdue/upcoming deadlines, and important emails from the last 48 hours.
-- **📬 Gmail Triage:** Scans your Primary inbox (ignoring promotions/noise), categorizes important emails, and queues any newly detected deadlines or events as 1-click proposal cards.
-- **⚡ Pending Proposals:** Mirrors all unapproved task/calendar proposals so you can click **✅ Approve** or **✕** right from the home screen.
-- **Workspaces:** Track progress across Subjects and Projects. Click **Open Detail** to edit workspace metadata or read/edit `PROJECT_CONTEXT.md` (for Projects).
+* **`Ctrl + K` (or `Cmd + K`):** Open **Global Search** to search across tasks, notes, workspaces, and memories. Press `Esc` to close.
+* **Quick Capture:** Type a short reminder in the sidebar's **Quick Capture** input and press `Enter` to save it immediately.
+* **Settings & System:** Click **Settings & System** at the bottom-left corner to switch languages (**English / Tiếng Việt**), toggle typography (**Mono / Sans**), or enable **Focus Mode** for shorter, more direct AI replies.
 
-### 💬 AI Agents Chat
-- Choose between **Student Agent** (coordination, scheduling, Gmail triage, proposals, memory) and **Subject Agent** (course materials Q&A, summaries, practice questions).
-- Chat history persists in SQLite per session (**➕ New Session**, **🗑️ Delete**).
-- **1-Click Approval Workflow (Human-in-the-Loop):** Student Agent never writes new tasks or calendar events directly into the database. Every suggestion appears as an interactive card beneath the active chat session:
-  - Click **✅ Approve** to save it to SQLite (and sync to Google Calendar if connected).
-  - Click **✕** to dismiss.
-  - Deleting a chat session automatically removes any pending proposals created in that session.
+## 4. Installing App Updates
 
-### ✅ Tasks & Handoff
-- **Kanban View:** Displays 3 active columns (`To Do`, `In Progress`, `Blocked`) to keep the board clean and focused.
-- **✅ Completed Archive:** Finished tasks automatically collapse into a bottom expander where you can **↩️ Reopen**, **🗑️ Delete** individual items, or **🧹 Clear all completed**.
-- **Table View:** Edit multiple tasks inline (includes a **Hide completed tasks** filter enabled by default).
-- **📥 Handoff Inbox:** Import `.json` progress reports placed in `data/handoff/inbox/`.
+When a new release is published, a green update banner (**Update vX.X.X**) appears in the sidebar:
+1. Click the update banner.
+2. The application downloads the signed update package, installs it automatically, and restarts.
+3. All existing databases, chat history, uploaded sources, and API keys remain intact.
 
-### 📅 Schedule & Calendar
-- Drag and drop events to reschedule, or drag the bottom edge to adjust duration (syncs 2-way with Google Calendar when connected).
-- Highlight any empty time slot on the grid to quick-add a schedule block.
-- Click any event to assign a **Custom Color Category** (create/edit categories via **🎨 Color Categories**).
+## 5. Troubleshooting
 
-### 📚 Subjects & Notes
-- Upload lecture slides and notes (`PDF`, `MD`, `TXT`). The system automatically builds a local **L0 / L1 Context Index**:
-  - **L0:** 1–2 line abstract per document.
-  - **L1:** Page-by-page PDF outline or Markdown heading index.
-  - When you ask **Subject Agent** a question, it inspects L0/L1 first and reads only the exact L2 pages needed, citing file names and page numbers.
-- Track chapter mastery progress and read Confirmed Notes.
-
-### 🧠 Profile & Memory
-- **📄 Personal Profile (`profile.md`):** Define your major/role, peak focus hours, scheduling rules, and preferred response style.
-- **🧠 Long-Term Memories:** Manually add/delete durable habits, or tell Student Agent *"Remember that..."* in chat to save them automatically.
+* **Startup screen cannot connect to port 8000:** Another local service is occupying port `8000`. Close the conflicting program and relaunch AI Workbench.
+* **L1 overview is unavailable for an uploaded document:** Click **Sync Index** in the top-right corner of the **Subjects & Notes** page to index newly uploaded files.
