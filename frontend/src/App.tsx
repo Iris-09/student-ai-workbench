@@ -478,22 +478,22 @@ export default function App() {
             </span>
           </div>
           {availableUpdate && (
-          <button
-            onClick={handleInstallUpdate}
-            disabled={updatingApp}
-            className="mb-2 flex w-full items-center justify-between rounded-lg border border-emerald-500/40 bg-emerald-500/15 px-2.5 py-2 text-left text-xs font-medium text-emerald-400 hover:bg-emerald-500/25 disabled:opacity-50"
-          >
-            <span>
-              {updatingApp
-                ? isVi
-                  ? "Đang tải bản cập nhật..."
-                  : "Updating..."
-                : isVi
-                  ? `Có bản mới v${availableUpdate.version}`
-                  : `Update v${availableUpdate.version}`}
-            </span>
-          </button>
-        )}
+            <button
+              onClick={handleInstallUpdate}
+              disabled={updatingApp}
+              className="mb-2 flex w-full items-center justify-between rounded-lg border border-emerald-500/40 bg-emerald-500/15 px-2.5 py-2 text-left text-xs font-medium text-emerald-400 hover:bg-emerald-500/25 disabled:opacity-50"
+            >
+              <span>
+                {updatingApp
+                  ? isVi
+                    ? "Đang tải bản cập nhật..."
+                    : "Updating..."
+                  : isVi
+                    ? `Có bản mới v${availableUpdate.version}`
+                    : `Update v${availableUpdate.version}`}
+              </span>
+            </button>
+          )}
           <button
             onClick={() => setShowSettings(true)}
             className="flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-xs text-[var(--text-muted)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)]"
@@ -521,9 +521,7 @@ export default function App() {
             {/* Header */}
             <div>
               <div className="text-xs text-[var(--text-muted)]">AI Workbench</div>
-              <h1 className="mt-1 text-3xl font-bold tracking-tight">
-                {greeting}, {status?.user_name || "Hoàng"}
-              </h1>
+              <h1 className="mt-1 text-3xl font-bold tracking-tight">{greeting}</h1>
               <p className="mt-1 text-sm text-[var(--text-muted)]">{t.overviewSub}</p>
             </div>
 
