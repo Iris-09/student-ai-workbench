@@ -1,47 +1,57 @@
-# 🛠️ Maintenance & Troubleshooting Guide
+# Maintenance & Release Guide
 
-## 1. Local Data & Backups
-All personal data is stored locally under `data/` and `.env` (strictly excluded from Git):
-- `.env` — API keys and local environment settings.
-- `data/db/` — SQLite database (workspaces, tasks, schedule blocks, chat history, calendar categories).
-- `data/memory/` — Personal profile (`profile.md`), long-term memories (`memories.json`), and Focus Mode preference (`prefs.json`).
-- `data/workspaces/` (or `data/subjects/`) — Uploaded PDF/MD study sources and Confirmed Notes.
-- `data/secrets/` — Google OAuth `credentials.json` and authorized Calendar/Gmail tokens.
+## 1. Repository Structure
 
-> **Recommendation:** Periodically back up `.env` and `data/` to external or cloud storage. `data/subject_index/` and `data/proposals/` are regenerated automatically and do not require manual backups.
+* `api/`: FastAPI application entry points (`main.py`, `server_entry.py`) and REST endpoints.
+* `src/`: Core AI agent orchestration, SQLite database layer (`src/db/migrations/`), Google Calendar/Gmail integrations, and L0/L1 document indexing.
+* `templates/`: Default markdown templates (such as `profile.md`).
+* `frontend/`: React + TypeScript + Vite + Tailwind CSS client application.
+* `frontend/src-tauri/`: Tauri v2 desktop configuration (`tauri.conf.json`, `src/lib.rs`, `capabilities/default.json`).
+* `.github/workflows/release.yml`: Automated CI/CD pipeline that builds the PyInstaller sidecar, compiles the Tauri installer, signs updater artifacts, and publishes GitHub Releases.
 
----
+## 2. Daily Development Workflow
 
-## 2. Verification After Code Changes
-Open Command Prompt in the project root with `.venv` activated and run:
-
-```bat
-python -m py_compile app.py src\services\memory_service.py src\services\subject_index_service.py src\services\proposal_service.py src\agents\student_agent\agent.py src\agents\subject_agent\agent.py src\ui\i18n.py
-python -c "from src.ui.agent_runner import AGENT_REGISTRY; print('AGENTS OK:', list(AGENT_REGISTRY.keys()))"
-for %f in (tests\test_*.py) do (echo === Running %~nf === & python -m tests.%~nf)
+* **Frontend-only changes (`frontend/src/`):** Run `npx tauri dev` inside `frontend/`. Vite hot-reloads UI edits immediately without rebuilding the executable.
+* **Backend changes (`api/`, `src/`, `templates/`):**
+  1. Update `requirements.txt` if new Python packages were added:
+```powershell
+pip freeze > requirements.txt
 ```
-
----
-
-## 3. Common Troubleshooting
-
-### Code changes do not appear after relaunching the app
-**Cause:** An older `python.exe` / `streamlit` background process is still holding port `8501` in memory.  
-**Fix:** Terminate leftover Python processes, then relaunch **`launch_workbench.vbs`**:
-
-```bat
-taskkill /F /IM python.exe /IM pythonw.exe 2>nul
+  2. Rebuild the PyInstaller sidecar and copy it into `frontend/src-tauri/binaries/`:
+```powershell
+pyinstaller --noconfirm --onefile --clean --name workbench-backend-x86_64-pc-windows-msvc --add-data "templates;templates" --add-data "src\db\migrations;src\db\migrations" --collect-data src --collect-submodules uvicorn --collect-submodules api --collect-submodules src api\server_entry.py
+copy dist\workbench-backend-x86_64-pc-windows-msvc.exe frontend\src-tauri\binaries\
 ```
+  3. Restart `npx tauri dev` to verify the updated sidecar.
 
-### L0 / L1 subject index is out of sync after manual file edits
-Go to **📚 Subjects & Notes**, select the subject, and click **🔄 Rebuild L0/L1 Index**.
+## 3. Publishing a New Release (Auto-Update Pipeline)
 
-### Google Calendar or Gmail OAuth error (`invalid_grant` / expired token)
-Open **⚙️ Settings & System** in the sidebar, click **✕** next to the affected account to disconnect it, then click **Connect** to re-authorize a fresh token.
+Releases are built and signed automatically by GitHub Actions whenever a version tag (`v*`) is pushed.
 
-### Clearing stuck pending proposals
-To reset the pending proposal queue completely:
+1. Bump the version number consistently (for example, `0.1.0` to `0.1.1`) in all three files:
+   * `frontend/src-tauri/tauri.conf.json` (`"version"`)
+   * `frontend/package.json` (`"version"`)
+   * `frontend/src-tauri/Cargo.toml` (`version`)
+2. Commit and push changes to `main`:
+   ```powershell
+   git add .
+   git commit -m "release: v0.1.1"
+   git push origin main
+   ```
+3. Create and push the matching release tag:
+   ```powershell
+   git tag v0.1.1
+   git push origin v0.1.1
+   ```
+4. Monitor the **Release AI Workbench** workflow in the GitHub **Actions** tab. Once finished, the signed installer and `latest.json` manifest are published automatically under **Releases**.
 
-```bat
-del /Q data\proposals\proposals.json 2>nul
-```
+## 4. Data Storage & Backup Locations
+
+* **Development mode (`npx tauri dev`):** Uses the local `data/` directory and `.env` file at the repository root.
+* **Installed release builds:** Stores SQLite databases, `.env`, and uploaded materials inside `%LOCALAPPDATA%\com.hoang.aiworkbench`. Back up this folder before migrating to a new machine.
+
+## 5. Security & Key Management
+
+* **Never commit secrets:** Keep `.env`, `data/`, `credentials.json`, `token*.json`, and `*.key` excluded via `.gitignore`.
+* **Updater signing key:** Store a secure offline backup of `%USERPROFILE%\.tauri\ai-workbench.key` and its password. Losing the private signing key prevents existing installations from verifying future automatic updates.
+* **GitHub Repository Secrets:** Ensure `TAURI_SIGNING_PRIVATE_KEY` and `TAURI_SIGNING_PRIVATE_KEY_PASSWORD` remain configured under **Settings → Secrets and variables → Actions**.

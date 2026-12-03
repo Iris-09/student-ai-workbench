@@ -34,13 +34,22 @@ def _ensure_dir() -> None:
 
 
 def get_profile(lang: str = "vi") -> str:
-    """Doc file profile.md; neu chua co thi tao mau mac dinh."""
+    """Doc file profile.md; neu chua co hoac van la ban mau mac dinh thi tra ve dung ngon ngu."""
     _ensure_dir()
+    target_default = DEFAULT_PROFILE_VI if lang == "vi" else DEFAULT_PROFILE_EN
+
     if not PROFILE_PATH.exists():
-        default_text = DEFAULT_PROFILE_VI if lang == "vi" else DEFAULT_PROFILE_EN
-        PROFILE_PATH.write_text(default_text, encoding="utf-8")
-        return default_text
-    return PROFILE_PATH.read_text(encoding="utf-8")
+        PROFILE_PATH.write_text(target_default, encoding="utf-8")
+        return target_default
+
+    current = PROFILE_PATH.read_text(encoding="utf-8")
+    stripped = current.strip()
+    if stripped in (DEFAULT_PROFILE_VI.strip(), DEFAULT_PROFILE_EN.strip()):
+        if stripped != target_default.strip():
+            PROFILE_PATH.write_text(target_default, encoding="utf-8")
+        return target_default
+
+    return current
 
 
 def save_profile(content: str) -> Path:

@@ -42,14 +42,10 @@ from src.services import (
 from src.ui import i18n as _i18n_mod
 from src.ui.agent_runner import AGENT_REGISTRY, WorkbenchAgentClient
 from src.ui.styles import (
-    STATUS_LABELS,
     apply_notion_theme,
     badge_html,
-    priority_badge_html,
     render_callout,
     render_page_header,
-    render_workspace_card,
-    status_badge_html,
 )
 from src.ui.task_helpers import update_task_from_ui
 
@@ -80,9 +76,142 @@ apply_notion_theme(
 )
 run_migrations()
 
+LOCALIZED_STATUS_LABELS = {
+    "vi": {"todo": "Cần làm", "in_progress": "Đang làm", "done": "Hoàn thành"},
+    "en": {"todo": "To Do", "in_progress": "In Progress", "done": "Done"},
+}
 
-def _inject_chat_and_proposal_css(is_dark: bool) -> None:
-    """Tinh chinh khung nhap chat 1 lop kieu Notion, the goi y va the duyet 1 cham."""
+LOCALIZED_PRIORITY_LABELS = {
+    "vi": {"urgent": "Khẩn cấp", "high": "Cao", "medium": "Trung bình", "low": "Thấp"},
+    "en": {"urgent": "Urgent", "high": "High", "medium": "Medium", "low": "Low"},
+}
+
+MASTERY_LABELS = {
+    "vi": {
+        "not_started": "Chưa học",
+        "learning": "Đang học",
+        "practicing": "Đang luyện tập",
+        "reviewed": "Đã ôn tập",
+        "mastered": "Đã nắm vững",
+    },
+    "en": {
+        "not_started": "Not started",
+        "learning": "Learning",
+        "practicing": "Practicing",
+        "reviewed": "Reviewed",
+        "mastered": "Mastered",
+    },
+}
+
+
+def _status_badge(status_key: str, lang: str) -> str:
+    colors = {
+        "todo": ("rgba(155,154,151,0.18)", "#A8A7A3"),
+        "in_progress": ("rgba(35,131,226,0.20)", "#529CCA"),
+        "done": ("rgba(39,174,96,0.20)", "#4DAB9A"),
+    }
+    bg, fg = colors.get(status_key, ("rgba(155,154,151,0.18)", "#A8A7A3"))
+    lbl = LOCALIZED_STATUS_LABELS.get(lang, LOCALIZED_STATUS_LABELS["en"]).get(status_key, status_key)
+    return (
+        f'<span style="display:inline-block;padding:2px 8px;border-radius:4px;'
+        f'font-size:0.74rem;font-weight:600;background:{bg};color:{fg};">{lbl}</span>'
+    )
+
+
+def _priority_badge(priority_key: str, lang: str) -> str:
+    key = (priority_key or "medium").lower()
+    colors = {
+        "urgent": ("rgba(235,87,87,0.22)", "#FF7369"),
+        "high": ("rgba(242,153,74,0.22)", "#FFA344"),
+        "medium": ("rgba(242,201,76,0.18)", "#DFAB01"),
+        "low": ("rgba(155,154,151,0.18)", "#9B9A97"),
+    }
+    bg, fg = colors.get(key, colors["medium"])
+    lbl = LOCALIZED_PRIORITY_LABELS.get(lang, LOCALIZED_PRIORITY_LABELS["en"]).get(key, key)
+    return (
+        f'<span style="display:inline-block;padding:1px 7px;border-radius:4px;'
+        f'font-size:0.72rem;font-weight:600;background:{bg};color:{fg};margin-right:4px;">{lbl}</span>'
+    )
+
+
+def _render_localized_workspace_card(ws: dict, lang: str, is_dark: bool) -> None:
+    """Hien thi the Workspace dong bo VI/EN va co khoang tho tach biet voi nut Open details."""
+    ws_type = ws.get("type", "project")
+    icon = "📚" if ws_type == "subject" else "💻"
+    type_lbl = (
+        ("Môn học" if lang == "vi" else "Subject")
+        if ws_type == "subject"
+        else ("Dự án" if lang == "vi" else "Project")
+    )
+    type_bg = "rgba(155,81,224,0.22)" if ws_type == "subject" else "rgba(35,131,226,0.22)"
+    type_fg = "#C084FC" if ws_type == "subject" else "#60A5FA"
+
+    pct = ws.get("progress_percent")
+    pct_int = int(pct) if pct is not None else 0
+    pct_text = (
+        f"{pct_int}%"
+        if pct is not None
+        else ("Chưa cập nhật" if lang == "vi" else "Not updated")
+    )
+
+    open_cnt = ws.get("open_tasks", ws.get("open_task_count", ws.get("active_tasks", 0)))
+    overdue_cnt = ws.get("overdue_tasks", ws.get("overdue_task_count", 0))
+    next_dl = ws.get("next_deadline") or ws.get("nearest_deadline")
+    dl_text = str(next_dl)[:10] if next_dl else ("Không có" if lang == "vi" else "None")
+
+    lbl_prog = "Tiến độ" if lang == "vi" else "Progress"
+    lbl_open = "Đang mở" if lang == "vi" else "Open"
+    lbl_over = "Quá hạn" if lang == "vi" else "Overdue"
+    lbl_dl = "Hạn gần nhất" if lang == "vi" else "Next deadline"
+
+    c_bg = "#202020" if is_dark else "#FFFFFF"
+    c_border = "rgba(255,255,255,0.09)" if is_dark else "rgba(55,53,47,0.12)"
+    c_title = "#EBEBEB" if is_dark else "#2F2E2A"
+    c_muted = "#8E8D8A" if is_dark else "#787774"
+    c_bar_bg = "rgba(255,255,255,0.08)" if is_dark else "rgba(55,53,47,0.08)"
+    over_color = "#FF7369" if overdue_cnt else c_title
+
+    st.markdown(
+        f"""
+        <div style="background:{c_bg};border:1px solid {c_border};border-radius:10px;
+                    padding:0.95rem 1.05rem;margin-bottom:0.6rem;min-height:178px;
+                    display:flex;flex-direction:column;justify-content:space-between;">
+            <div>
+                <div style="font-size:0.94rem;font-weight:600;color:{c_title};
+                            line-height:1.35;margin-bottom:0.55rem;">
+                    {icon}&nbsp; {html.escape(str(ws.get('name', '')))}
+                </div>
+                <span style="display:inline-block;padding:2px 8px;border-radius:5px;
+                             font-size:0.72rem;font-weight:600;background:{type_bg};color:{type_fg};">
+                    {type_lbl}
+                </span>
+            </div>
+            <div style="margin-top:0.85rem;">
+                <div style="display:flex;justify-content:space-between;font-size:0.74rem;
+                            color:{c_muted};margin-bottom:0.3rem;">
+                    <span>{lbl_prog}</span>
+                    <span>{pct_text}</span>
+                </div>
+                <div style="height:4px;border-radius:99px;background:{c_bar_bg};overflow:hidden;margin-bottom:0.75rem;">
+                    <div style="height:100%;width:{pct_int}%;background:#2383E2;border-radius:99px;"></div>
+                </div>
+                <div style="display:flex;justify-content:space-between;font-size:0.78rem;
+                            color:{c_title};margin-bottom:0.28rem;">
+                    <span><span style="color:{c_muted};">{lbl_open}:</span> <b>{open_cnt}</b></span>
+                    <span><span style="color:{c_muted};">{lbl_over}:</span> <b style="color:{over_color};">{overdue_cnt}</b></span>
+                </div>
+                <div style="font-size:0.74rem;color:{c_muted};">
+                    {lbl_dl}: <b style="color:{c_title};">{dl_text}</b>
+                </div>
+            </div>
+        </div>
+        """,
+        unsafe_allow_html=True,
+    )
+
+
+def _inject_custom_polish_css(is_dark: bool) -> None:
+    """Tinh chinh khung nhap chat 1 lop, bo vien thua o caption, dialog, the goi y va the duyet."""
     if is_dark:
         bottom_bg = "#191919"
         inp_bg = "#202020"
@@ -94,6 +223,11 @@ def _inject_chat_and_proposal_css(is_dark: bool) -> None:
         txt_fg = "#E6E6E6"
         muted_fg = "#9B9A97"
         pill_bg = "rgba(255,255,255,0.06)"
+        dlg_bg = "#202020"
+        dlg_border = "rgba(255,255,255,0.12)"
+        dlg_shadow = "0 16px 48px rgba(0,0,0,0.60)"
+        dlg_btn_bg = "#2A2A2A"
+        dlg_btn_hover = "#343434"
     else:
         bottom_bg = "#FFFFFF"
         inp_bg = "#FBFBFA"
@@ -105,11 +239,26 @@ def _inject_chat_and_proposal_css(is_dark: bool) -> None:
         txt_fg = "#2F2E2A"
         muted_fg = "#787774"
         pill_bg = "rgba(55,53,47,0.06)"
+        dlg_bg = "#FFFFFF"
+        dlg_border = "rgba(55,53,47,0.14)"
+        dlg_shadow = "0 16px 40px rgba(15,15,15,0.14)"
+        dlg_btn_bg = "#FBFBFA"
+        dlg_btn_hover = "#F2F1EE"
 
     st.markdown(
         f"""
         <style>
-        /* 1. Khung nhap chat 1 lop duy nhat kieu Notion (khong khung kep, khong ke 2 tang) */
+        /* Loai bo vien khung thua tren st.caption */
+        [data-testid="stCaptionContainer"],
+        [data-testid="stCaptionContainer"] > div {{
+            border: none !important;
+            background: transparent !important;
+            box-shadow: none !important;
+            padding-left: 0 !important;
+            padding-right: 0 !important;
+        }}
+
+        /* 1. Khung nhap chat 1 lop duy nhat kieu Notion */
         [data-testid="stBottom"],
         [data-testid="stBottom"] > div,
         [data-testid="stBottomBlockContainer"] {{
@@ -168,7 +317,7 @@ def _inject_chat_and_proposal_css(is_dark: bool) -> None:
             opacity: 0.4 !important;
         }}
 
-        /* 2. The goi y cau lenh nhanh (tu xuong dong, khong cat '...') */
+        /* 2. The goi y cau lenh nhanh */
         [class*="st-key-qp_"] button {{
             background: {card_bg} !important;
             border: 1px solid {card_border} !important;
@@ -197,7 +346,66 @@ def _inject_chat_and_proposal_css(is_dark: bool) -> None:
             text-align: left !important;
         }}
 
-        /* 3. The de xuat cho duyet 1 cham */
+        /* 3. Cua so noi st.dialog (Event Settings) dong bo Dark / Light Mode */
+        [data-testid="stDialog"] [role="dialog"],
+        [data-baseweb="modal"] [role="dialog"] {{
+            background: {dlg_bg} !important;
+            border: 1px solid {dlg_border} !important;
+            border-radius: 14px !important;
+            box-shadow: {dlg_shadow} !important;
+            color: {txt_fg} !important;
+        }}
+        [data-testid="stDialog"] [role="dialog"] h1,
+        [data-testid="stDialog"] [role="dialog"] h2,
+        [data-testid="stDialog"] [role="dialog"] h3,
+        [data-testid="stDialog"] [role="dialog"] p,
+        [data-testid="stDialog"] [role="dialog"] span,
+        [data-testid="stDialog"] [role="dialog"] label,
+        [data-baseweb="modal"] [role="dialog"] h1,
+        [data-baseweb="modal"] [role="dialog"] h2,
+        [data-baseweb="modal"] [role="dialog"] h3,
+        [data-baseweb="modal"] [role="dialog"] p {{
+            color: {txt_fg} !important;
+        }}
+        [data-testid="stDialog"] [role="dialog"] button[aria-label="Close"],
+        [data-baseweb="modal"] [role="dialog"] button[aria-label="Close"] {{
+            color: {muted_fg} !important;
+        }}
+        [data-testid="stDialog"] [role="dialog"] button[aria-label="Close"] svg,
+        [data-baseweb="modal"] [role="dialog"] button[aria-label="Close"] svg {{
+            fill: currentColor !important;
+        }}
+        [data-testid="stDialog"] [role="dialog"] button[aria-label="Close"]:hover,
+        [data-baseweb="modal"] [role="dialog"] button[aria-label="Close"]:hover {{
+            color: {txt_fg} !important;
+        }}
+        [data-testid="stDialog"] [role="dialog"] hr,
+        [data-baseweb="modal"] [role="dialog"] hr {{
+            border-color: {dlg_border} !important;
+        }}
+        [data-testid="stDialog"] [role="dialog"] button[kind="secondary"],
+        [data-baseweb="modal"] [role="dialog"] button[kind="secondary"] {{
+            background: {dlg_btn_bg} !important;
+            border: 1px solid {dlg_border} !important;
+            color: {txt_fg} !important;
+        }}
+        [data-testid="stDialog"] [role="dialog"] button[kind="secondary"]:hover,
+        [data-baseweb="modal"] [role="dialog"] button[kind="secondary"]:hover {{
+            background: {dlg_btn_hover} !important;
+            border-color: #2383E2 !important;
+        }}
+        [data-testid="stDialog"] [role="dialog"] button[kind="primary"],
+        [data-baseweb="modal"] [role="dialog"] button[kind="primary"] {{
+            background: #2383E2 !important;
+            border: 1px solid #2383E2 !important;
+            color: #FFFFFF !important;
+        }}
+        [data-testid="stDialog"] [role="dialog"] button[kind="primary"] p,
+        [data-baseweb="modal"] [role="dialog"] button[kind="primary"] p {{
+            color: #FFFFFF !important;
+        }}
+
+        /* 4. The de xuat cho duyet 1 cham */
         .prop-card-wrap {{
             border-left: 3px solid var(--prop-accent, #2383E2);
             padding: 0.1rem 0 0.1rem 0.85rem;
@@ -260,13 +468,18 @@ def _inject_chat_and_proposal_css(is_dark: bool) -> None:
             opacity: 0.45;
             padding: 0.45rem 0.2rem;
         }}
+        .qn-empty-text {{
+            font-size: 0.78rem;
+            color: {muted_fg};
+            padding: 0.3rem 0.1rem 0.05rem 0.1rem;
+        }}
         </style>
         """,
         unsafe_allow_html=True,
     )
 
 
-_inject_chat_and_proposal_css(st.session_state["ui_theme_mode"] == "dark")
+_inject_custom_polish_css(st.session_state["ui_theme_mode"] == "dark")
 
 QUICK_PROMPTS = {
     "vi": {
@@ -293,14 +506,6 @@ QUICK_PROMPTS = {
             ("🎯", "Create 3 practice questions from my study materials"),
         ],
     },
-}
-
-MASTERY_LABELS = {
-    "not_started": "Chưa học",
-    "learning": "Đang học",
-    "practicing": "Đang luyện tập",
-    "reviewed": "Đã ôn tập",
-    "mastered": "Đã nắm vững",
 }
 
 
@@ -370,17 +575,30 @@ def _safe_delete_task(workspace_id: str, task_id: int) -> None:
         fn(task_id, **kwargs)
 
 
-def _render_deadline_rows(tasks: list[dict], ws_name_map: dict[str, str], prefix: str) -> None:
+def _safe_delete_schedule_block(block_id: int) -> None:
+    """Xoa block lich Workbench an toan."""
+    fn = getattr(calendar_service, "delete_schedule_block", None)
+    if fn is None:
+        raise RuntimeError("calendar_service.delete_schedule_block is not available.")
+    params = inspect.signature(fn).parameters
+    kwargs = {"confirmed_by_user": True} if "confirmed_by_user" in params else {}
+    if "block_id" in params:
+        fn(block_id=block_id, **kwargs)
+    else:
+        fn(block_id, **kwargs)
+
+
+def _render_deadline_rows(tasks: list[dict], ws_name_map: dict[str, str], prefix: str, lang: str) -> None:
     for t in tasks:
         with st.container(border=True):
             c_info, c_btn = st.columns([6, 1])
             ws_label = ws_name_map.get(t["workspace_id"], t["workspace_id"])
             c_info.markdown(
-                f'<div class="deadline-item-title">#{t["id"]} {t["title"]}</div>'
+                f'<div class="deadline-item-title">#{t["id"]} {html.escape(str(t["title"]))}</div>'
                 f'<div class="deadline-item-sub">'
-                f'{priority_badge_html(t.get("priority", "medium"))}'
+                f'{_priority_badge(t.get("priority", "medium"), lang)}'
                 f'{badge_html(ws_label, "tag-ws")}'
-                f'  ·  📅 {_fmt_date(t.get("deadline"))}'
+                f' &nbsp;·&nbsp; 📅 {_fmt_date(t.get("deadline"))}'
                 f'</div>',
                 unsafe_allow_html=True,
             )
@@ -397,6 +615,7 @@ def _render_deadline_rows(tasks: list[dict], ws_name_map: dict[str, str], prefix
 def _render_pending_proposals(
     ws_name_map: dict[str, str],
     prefix: str,
+    lang: str,
     session_id: str | None = None,
 ) -> None:
     """Hien thi cac the de xuat cho duyet 1 cham (M10.3) gon dep kieu Notion."""
@@ -435,7 +654,7 @@ def _render_pending_proposals(
             time_txt = f"📅 {_fmt_date(pl.get('deadline'))}"
             meta_html = (
                 f'{badge_html(tr("prop_kind_task"), "tag-ws")}'
-                f'{priority_badge_html(pl.get("priority", "medium"))}'
+                f'{_priority_badge(pl.get("priority", "medium"), lang)}'
                 f'{badge_html(ws_label, "tag-ws")}'
                 f'<span class="prop-card-time">{time_txt}</span>'
             )
@@ -486,6 +705,77 @@ def _render_pending_proposals(
                 st.rerun()
 
 
+@st.dialog("⚙️ Event Settings")
+def _open_event_settings_dialog(ev: dict, categories: list[dict], lang: str) -> None:
+    """Cua so noi kieu Notion khi bam vao su kien tren lich: doi mau 1 cham & xoa."""
+    st.markdown(f"### {ev['title']}")
+    st.markdown(
+        f"<div style='font-size:0.82rem;opacity:0.78;margin-bottom:0.8rem;'>"
+        f"🕒 {_fmt_dt(ev['start'])} → {_fmt_dt(ev['end'])}</div>",
+        unsafe_allow_html=True,
+    )
+
+    color_lbl = "🎨 Chọn màu danh mục (1 chạm)" if lang == "vi" else "🎨 Color Category (1-click)"
+    st.markdown(f"**{color_lbl}**")
+
+    cur_cid = ev.get("category_id")
+    ev_id = ev["id"]
+
+    def _apply_cat(new_cid: int | None) -> None:
+        try:
+            if ev_id.startswith("wb_"):
+                calendar_service.assign_category_to_schedule_block(int(ev_id[3:]), new_cid)
+            elif ev_id.startswith("gc_"):
+                calendar_service.assign_category_to_google_event(ev_id[3:], new_cid)
+            st.session_state["cal_feedback"] = (
+                "success",
+                f"{tr('cal_color_updated')}: **{ev['title']}**",
+            )
+            st.session_state["cal_nonce"] = st.session_state.get("cal_nonce", 0) + 1
+            st.rerun()
+        except Exception as exc:
+            st.error(str(exc))
+
+    all_choices: list[tuple[int | None, str, str]] = [
+        (None, tr("cal_cat_none"), "#8E8D8A")
+    ] + [(c["id"], c["name"], c["color_hex"]) for c in categories]
+
+    for row_start in range(0, len(all_choices), 2):
+        row_items = all_choices[row_start : row_start + 2]
+        cols = st.columns(2, gap="small")
+        for col, (cid, cname, chex) in zip(cols, row_items):
+            is_cur = cid == cur_cid
+            prefix_dot = "✓ " if is_cur else "● "
+            if col.button(
+                f"{prefix_dot}{cname}",
+                key=f"dlg_cat_{ev_id}_{cid}",
+                type="primary" if is_cur else "secondary",
+                use_container_width=True,
+            ):
+                _apply_cat(cid)
+
+    st.divider()
+
+    if ev_id.startswith("wb_"):
+        del_lbl = "🗑️ Xóa sự kiện này" if lang == "vi" else "🗑️ Delete this event"
+        if st.button(del_lbl, key=f"dlg_del_{ev_id}", use_container_width=True):
+            try:
+                _safe_delete_schedule_block(int(ev_id[3:]))
+                del_msg = "Đã xóa sự kiện" if lang == "vi" else "Deleted event"
+                st.session_state["cal_feedback"] = ("success", f"{del_msg}: **{ev['title']}**")
+                st.session_state["cal_nonce"] = st.session_state.get("cal_nonce", 0) + 1
+                st.rerun()
+            except Exception as exc:
+                st.error(str(exc))
+    else:
+        g_note = (
+            "Sự kiện từ Google Calendar — bạn có thể đổi màu hoặc kéo-thả giờ trực tiếp tại đây."
+            if lang == "vi"
+            else "Google Calendar event — recolor here or drag directly on the grid to reschedule."
+        )
+        st.markdown(f"<div style='font-size:0.78rem;opacity:0.7;'>{g_note}</div>", unsafe_allow_html=True)
+
+
 _init_state()
 
 now_dt = datetime.now(APP_TZ)
@@ -496,6 +786,7 @@ workspaces = workspace_service.list_workspaces()
 ws_name_map = {w["id"]: w["name"] for w in workspaces}
 quick_notes = quick_note_service.list_quick_notes(status="inbox")
 cur_lang = st.session_state["ui_lang"]
+is_dark = st.session_state["ui_theme_mode"] == "dark"
 
 # ==============================================================================
 # SIDEBAR: GLOBAL SEARCH + NAVIGATION + QUICK CAPTURE
@@ -513,7 +804,6 @@ with st.sidebar:
             unsafe_allow_html=True,
         )
     with b_right:
-        is_dark = st.session_state["ui_theme_mode"] == "dark"
         if st.button(
             "☀️" if is_dark else "🌙",
             key="toggle_theme_btn",
@@ -580,7 +870,10 @@ with st.sidebar:
         if quick_notes:
             for qn in quick_notes[:6]:
                 nc1, nc2 = st.columns([4.5, 1])
-                nc1.caption(f"• {qn['content']}")
+                nc1.markdown(
+                    f'<div class="qn-empty-text">• {html.escape(str(qn["content"]))}</div>',
+                    unsafe_allow_html=True,
+                )
                 if nc2.button("✕", key=f"del_qn_{qn['id']}", help=tr("del_note_help")):
                     quick_note_service.delete_quick_note(qn["id"])
                     st.rerun()
@@ -602,7 +895,10 @@ with st.sidebar:
                 st.session_state["active_page"] = "chat"
                 st.rerun()
         else:
-            st.caption(tr("quick_note_empty"))
+            st.markdown(
+                f'<div class="qn-empty-text">{html.escape(tr("quick_note_empty"))}</div>',
+                unsafe_allow_html=True,
+            )
 
     st.divider()
 
@@ -830,7 +1126,7 @@ if active_page == "search":
 
             if res["tasks"]:
                 st.markdown('<div class="notion-section-title">✅ Tasks</div>', unsafe_allow_html=True)
-                _render_deadline_rows(res["tasks"], ws_name_map, prefix="srch_t")
+                _render_deadline_rows(res["tasks"], ws_name_map, prefix="srch_t", lang=cur_lang)
 
             if res["confirmed_notes"]:
                 st.markdown('<div class="notion-section-title">📚 Confirmed Notes</div>', unsafe_allow_html=True)
@@ -956,7 +1252,7 @@ elif active_page == "overview":
                     if t.get("status") != "done"
                 ]
                 if ws_tasks:
-                    _render_deadline_rows(ws_tasks, ws_name_map, prefix=f"det_{selected_ws_id}")
+                    _render_deadline_rows(ws_tasks, ws_name_map, prefix=f"det_{selected_ws_id}", lang=cur_lang)
                 else:
                     render_callout("No open tasks.", variant="muted")
 
@@ -1115,7 +1411,7 @@ elif active_page == "overview":
                 st.rerun()
 
         # The de xuat cho duyet 1 cham
-        _render_pending_proposals(ws_name_map, prefix="ov_prop")
+        _render_pending_proposals(ws_name_map, prefix="ov_prop", lang=cur_lang)
 
         if inbox_files:
             render_callout(
@@ -1206,7 +1502,7 @@ elif active_page == "overview":
         for col, ws in zip(cols, visible_ws):
             ws_id = ws.get("workspace_id") or ws.get("id")
             with col:
-                render_workspace_card(ws)
+                _render_localized_workspace_card(ws, lang=cur_lang, is_dark=is_dark)
                 if st.button(tr("open_detail"), key=f"open_ws_{ws_id}", use_container_width=True):
                     st.session_state["selected_workspace_id"] = ws_id
                     st.rerun()
@@ -1218,7 +1514,7 @@ elif active_page == "overview":
             st.markdown(f"**{tr('upcoming_7d')}**")
             upcoming = task_service.get_upcoming_tasks(days=7)
             if upcoming:
-                _render_deadline_rows(upcoming, ws_name_map, prefix="up")
+                _render_deadline_rows(upcoming, ws_name_map, prefix="up", lang=cur_lang)
             else:
                 render_callout(tr("no_upcoming"), variant="muted")
 
@@ -1226,7 +1522,7 @@ elif active_page == "overview":
             st.markdown(f"**{tr('overdue_tasks')}**")
             overdue = task_service.get_overdue_tasks()
             if overdue:
-                _render_deadline_rows(overdue, ws_name_map, prefix="ov")
+                _render_deadline_rows(overdue, ws_name_map, prefix="ov", lang=cur_lang)
             else:
                 render_callout(tr("no_overdue"), variant="muted")
 
@@ -1319,7 +1615,7 @@ elif active_page == "chat":
                     st.code(", ".join(tools_used), language="text")
 
     # Chi hien thi the de xuat thuoc phien chat hien tai
-    _render_pending_proposals(ws_name_map, prefix="chat_prop", session_id=current_sid)
+    _render_pending_proposals(ws_name_map, prefix="chat_prop", lang=cur_lang, session_id=current_sid)
 
     typed_prompt = st.chat_input(f"{tr('chat_placeholder')} {selected_agent}...")
     pending_prompt = st.session_state.pop("pending_chat_prompt", None)
@@ -1360,7 +1656,7 @@ elif active_page == "chat":
         st.rerun()
 
 # ==============================================================================
-# PAGE 3: CONG VIEC (KANBAN 3 COT ACTIVE + ARCHIVE HOAN THANH + TABLE) & HANDOFF
+# PAGE 3: CONG VIEC (KANBAN 2 COT ACTIVE + ARCHIVE HOAN THANH + TABLE) & HANDOFF
 # ==============================================================================
 elif active_page == "tasks":
     render_page_header(
@@ -1456,16 +1752,19 @@ elif active_page == "tasks":
         render_callout("No tasks yet.", variant="muted")
 
     elif view_mode == "🗂️ Kanban":
-        # 3 cot cong viec dang xu ly de khong gian thoang & tap trung
-        statuses = ["todo", "in_progress", "blocked"]
-        k_cols = st.columns(3, gap="medium")
+        statuses = ["todo", "in_progress"]
+        k_cols = st.columns(2, gap="medium")
 
         for col, st_key in zip(k_cols, statuses):
-            col_tasks = [t for t in active_tasks if t.get("status") == st_key]
+            if st_key == "todo":
+                col_tasks = [t for t in active_tasks if t.get("status") not in ("in_progress", "done")]
+            else:
+                col_tasks = [t for t in active_tasks if t.get("status") == "in_progress"]
+
             with col:
                 st.markdown(
                     f'<div class="kanban-col-header">'
-                    f'{status_badge_html(st_key)}'
+                    f'{_status_badge(st_key, cur_lang)}'
                     f'<span class="kanban-count">{len(col_tasks)}</span>'
                     f'</div>',
                     unsafe_allow_html=True,
@@ -1477,7 +1776,7 @@ elif active_page == "tasks":
                         ws_label = ws_name_map.get(t["workspace_id"], t["workspace_id"])
                         st.markdown(
                             f'<div class="kanban-card-title">#{t["id"]} {html.escape(str(t["title"]))}</div>'
-                            f'<div>{priority_badge_html(t.get("priority", "medium"))}'
+                            f'<div>{_priority_badge(t.get("priority", "medium"), cur_lang)}'
                             f'{badge_html(ws_label, "tag-ws")}</div>'
                             f'<div class="kanban-card-meta">📅 {_fmt_date(t.get("deadline"))}</div>',
                             unsafe_allow_html=True,
@@ -1496,7 +1795,6 @@ elif active_page == "tasks":
                                 update_task_from_ui(t["workspace_id"], t["id"], status="done")
                                 st.rerun()
 
-        # Gom cac task da hoan thanh vao 1 khoi thu gon gon gang ben duoi
         if done_tasks:
             st.write("")
             done_exp_label = (
@@ -1568,7 +1866,7 @@ elif active_page == "tasks":
                     "workspace_id": t["workspace_id"],
                     "title": t["title"],
                     "priority": t.get("priority") or "medium",
-                    "status": t.get("status") or "todo",
+                    "status": t.get("status") if t.get("status") in ("todo", "in_progress", "done") else "todo",
                     "deadline": _fmt_date(t.get("deadline")) if t.get("deadline") else "",
                 }
                 for t in table_tasks
@@ -1586,7 +1884,7 @@ elif active_page == "tasks":
                         "Priority", options=["low", "medium", "high", "urgent"], required=True
                     ),
                     "status": st.column_config.SelectboxColumn(
-                        "Status", options=list(STATUS_LABELS.keys()), required=True
+                        "Status", options=["todo", "in_progress", "done"], required=True
                     ),
                     "deadline": st.column_config.TextColumn("Deadline (YYYY-MM-DD)"),
                 },
@@ -1624,7 +1922,7 @@ elif active_page == "tasks":
                     st.info("No changes.")
 
 # ==============================================================================
-# PAGE 4: LICH HOC & GOOGLE CALENDAR (NOTION CALENDAR + CUSTOM COLOR CATEGORIES)
+# PAGE 4: LICH HOC & GOOGLE CALENDAR (NOTION CALENDAR + DIALOG SETTINGS)
 # ==============================================================================
 elif active_page == "schedule":
     render_page_header(
@@ -1763,51 +2061,9 @@ elif active_page == "schedule":
                 variant="warn",
             )
         else:
-            picked_ev = st.session_state.get("cal_selected_event")
+            picked_ev = st.session_state.pop("cal_selected_event", None)
             if picked_ev:
-                with st.container(border=True):
-                    sc_info, sc_pick, sc_save, sc_close = st.columns([2.6, 1.8, 1.1, 0.45])
-                    sc_info.markdown(
-                        f"**{tr('cal_selected_event')}:** {picked_ev['title']}<br>"
-                        f"<span style='font-size:0.76rem;opacity:0.75;'>"
-                        f"{_fmt_dt(picked_ev['start'])} → {_fmt_dt(picked_ev['end'])}</span>",
-                        unsafe_allow_html=True,
-                    )
-                    cur_cid = picked_ev.get("category_id")
-                    cur_idx = cat_options.index(cur_cid) if cur_cid in cat_options else 0
-                    chosen_cid = sc_pick.selectbox(
-                        tr("cal_cat_label"),
-                        options=cat_options,
-                        index=cur_idx,
-                        format_func=_fmt_cat_opt,
-                        label_visibility="collapsed",
-                        key=f"pick_ev_cat_{picked_ev['id']}",
-                    )
-                    if sc_save.button(
-                        tr("cal_apply_color"), type="primary", key="btn_apply_ev_cat", use_container_width=True
-                    ):
-                        try:
-                            ev_id = picked_ev["id"]
-                            if ev_id.startswith("wb_"):
-                                calendar_service.assign_category_to_schedule_block(
-                                    int(ev_id[3:]), chosen_cid
-                                )
-                            elif ev_id.startswith("gc_"):
-                                calendar_service.assign_category_to_google_event(
-                                    ev_id[3:], chosen_cid
-                                )
-                            st.session_state.pop("cal_selected_event", None)
-                            st.session_state["cal_feedback"] = (
-                                "success",
-                                f"{tr('cal_color_updated')}: **{picked_ev['title']}**",
-                            )
-                            st.session_state["cal_nonce"] = st.session_state.get("cal_nonce", 0) + 1
-                            st.rerun()
-                        except Exception as exc:
-                            st.error(str(exc))
-                    if sc_close.button("✕", key="btn_close_ev_cat", use_container_width=True):
-                        st.session_state.pop("cal_selected_event", None)
-                        st.rerun()
+                _open_event_settings_dialog(picked_ev, categories, cur_lang)
 
             quick_slot = st.session_state.get("cal_quick_slot")
             if quick_slot:
@@ -2100,7 +2356,7 @@ elif active_page == "schedule":
                 elif cb_type == "eventClick":
                     clicked_ev = cal_state.get("eventClick", {}).get("event", {})
                     ev_id = str(clicked_ev.get("id", ""))
-                    click_sig = f"clk|{ev_id}|{clicked_ev.get('start')}"
+                    click_sig = f"clk|{ev_id}|{clicked_ev.get('start')}|{cal_nonce}"
                     if ev_id in ev_meta_map and click_sig != st.session_state.get("last_cal_click_sig"):
                         st.session_state["last_cal_click_sig"] = click_sig
                         st.session_state["cal_selected_event"] = ev_meta_map[ev_id]
@@ -2180,9 +2436,9 @@ elif active_page == "subject":
         prof = ctx["profile"]
 
         render_callout(
-            f"<b>{prof.get('subject_name', ws_name_map.get(sub_id, sub_id))}</b>  ·  "
-            f"Code: <code>{prof.get('course_code') or '—'}</code>  ·  "
-            f"Term: <code>{prof.get('semester') or '—'}</code>  ·  "
+            f"<b>{prof.get('subject_name', ws_name_map.get(sub_id, sub_id))}</b> &nbsp;·&nbsp; "
+            f"Code: <code>{prof.get('course_code') or '—'}</code> &nbsp;·&nbsp; "
+            f"Term: <code>{prof.get('semester') or '—'}</code> &nbsp;·&nbsp; "
             f"ID: <code>{sub_id}</code>"
         )
 
@@ -2252,12 +2508,13 @@ elif active_page == "subject":
         with sc2:
             st.markdown('<div class="notion-section-title">Chapter Progress</div>', unsafe_allow_html=True)
             progress_rows = ctx["study_progress"]
+            mastery_map = MASTERY_LABELS.get(cur_lang, MASTERY_LABELS["en"])
             if progress_rows:
                 formatted_progress = [
                     {
                         "Chapter": r.get("chapter_code") or "—",
                         "Title": r.get("chapter_title") or "—",
-                        "Mastery": MASTERY_LABELS.get(r.get("mastery_status", ""), r.get("mastery_status") or "—"),
+                        "Mastery": mastery_map.get(r.get("mastery_status", ""), r.get("mastery_status") or "—"),
                         "Notes": r.get("weak_points") or "—",
                         "Updated": _fmt_dt(r.get("last_studied_at") or r.get("updated_at")),
                     }
@@ -2319,7 +2576,7 @@ elif active_page == "memory":
             value=cur_profile,
             height=300,
             label_visibility="collapsed",
-            key="memory_profile_editor",
+            key=f"memory_profile_editor_{cur_lang}",
         )
         if st.button(tr("memory_save_profile"), type="primary", key="btn_save_profile"):
             memory_service.save_profile(edited_profile)
@@ -2353,7 +2610,7 @@ elif active_page == "memory":
                     r1, r2 = st.columns([6, 0.7])
                     r1.markdown(
                         f'{badge_html(item.get("category", "general"), "tag-ws")} '
-                        f' {item["content"]}',
+                        f'&nbsp;{html.escape(str(item["content"]))}',
                         unsafe_allow_html=True,
                     )
                     r1.caption(f"{item.get('source', 'user')} · {_fmt_dt(item.get('created_at'))}")
